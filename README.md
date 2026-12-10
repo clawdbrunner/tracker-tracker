@@ -167,8 +167,13 @@ pnpm dev
 | `POSTGRES_DB`       | No       | `tracker_tracker` | Database name                                       |
 | `DATABASE_URL`      | No\*     | _(auto-built)_    | Override to use an external Postgres instance       |
 | `SECURE_COOKIES`    | No       | _(auto)_          | Set `true` for HTTPS. Auto-enabled by `BASE_URL`.   |
+| `TT_ALERT_NTFY_URL`     | No | — | ntfy topic URL for tracker auto-pause / still-paused / recovered alerts. Unset = alerts disabled. |
+| `TT_ALERT_NTFY_TOKEN`   | No | — | Optional ntfy access token, sent as the `Authorization` header (`Bearer` unless a scheme is given). |
+| `TT_ALERT_REPEAT_HOURS` | No | `6` | Re-alert while a tracker stays auto-paused, at most once per this many hours. |
 
 \* Set either `POSTGRES_PASSWORD` (bundled DB) or `DATABASE_URL` (external DB).
+
+Trackers auto-paused after 4 consecutive poll failures are retried automatically on a backoff (30m → 1h → 2h → 4h → 6h cap) and resume on the first successful poll. Trackers paused by you are never retried automatically.
 
 All other settings — polling interval, privacy mode, proxy, backups — are configured in the app's Settings page after login.
 

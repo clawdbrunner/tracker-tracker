@@ -46,7 +46,7 @@ const HEALTH_META: Record<TrackerHealth, HealthMeta> = {
   },
   paused: {
     label: "Paused",
-    description: "Polling paused after consecutive failures",
+    description: "Polling paused after consecutive failures; retrying automatically",
     pulseDot: "paused",
     badge: "danger",
   },

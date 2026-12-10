@@ -1,7 +1,7 @@
 // src/lib/tracker-scheduler.ts
 //
 // Functions: pollTracker, pollAllTrackers, pruneOldSnapshots, pruneOldCheckpoints,
-// startScheduler, stopScheduler, ensureSchedulerRunning, fetchTrackerStats, POLL_FAILURE_THRESHOLD
+// startScheduler, stopScheduler, ensureSchedulerRunning, fetchTrackerStats, POLL_FAILURE_THRESHOLD (re-export)
 // Constants: POLL_TRACKER_COLUMNS
 import type { Agent as HttpAgent } from "node:http"
 
@@ -15,6 +15,16 @@ import type {
   MamPlatformMeta,
 } from "@/lib/adapters/types"
 import { pruneDismissedAlerts } from "@/lib/alert-pruning"
+import {
+  isAutoPaused,
+  isAutoResumeDue,
+  notifyAutoPaused,
+  notifyRecovered,
+  notifyStillPaused,
+  POLL_FAILURE_THRESHOLD,
+  sanitizeErrorDetail,
+  shouldSendStillPausedAlert,
+} from "@/lib/auto-pause"
 import { decrypt } from "@/lib/crypto"
 import { db } from "@/lib/db"
 import type { NotificationTargetRow, TrackerRow } from "@/lib/db/schema"
@@ -84,10 +94,47 @@ const POLL_TRACKER_COLUMNS = {
   consecutiveFailures: trackers.consecutiveFailures,
   pausedAt: trackers.pausedAt,
   userPausedAt: trackers.userPausedAt,
+  autoPauseAlertedAt: trackers.autoPauseAlertedAt,
   updatedAt: trackers.updatedAt,
 } as const
 
-export const POLL_FAILURE_THRESHOLD = 4
+export { POLL_FAILURE_THRESHOLD }
+
+type PollTrackerRow = {
+  id: number
+  name: string
+  lastError: string | null
+  consecutiveFailures: number
+  lastErrorAt: Date | null
+  pausedAt: Date | null
+  userPausedAt: Date | null
+  autoPauseAlertedAt: Date | null
+}
+
+/**
+ * Send a rate-limited "still paused" ops alert for an auto-paused tracker.
+ * Records the send time first so a slow/failed notifier can never cause a burst.
+ * Never throws; user-paused trackers are ignored.
+ */
+async function maybeSendStillPausedAlert(
+  tracker: PollTrackerRow,
+  lastError: string | null,
+  now = new Date()
+): Promise<void> {
+  if (!shouldSendStillPausedAlert(tracker, now.getTime())) return
+  try {
+    await db
+      .update(trackers)
+      .set({ autoPauseAlertedAt: now })
+      .where(eq(trackers.id, tracker.id))
+    await notifyStillPaused(
+      { name: tracker.name, lastError, pausedAt: tracker.pausedAt },
+      now.getTime()
+    )
+  } catch (err) {
+    log.warn({ trackerId: tracker.id, error: sanitizeErrorDetail(err) }, "still-paused alert failed")
+  }
+}
 
 /**
  * Tolerance window for the overdue check. Trackers that would become overdue
@@ -403,6 +450,7 @@ export async function pollTracker(
     }
 
     const wasPaused = !!tracker.pausedAt
+    const wasAutoPaused = isAutoPaused(tracker)
     const hadFailures = tracker.consecutiveFailures > 0
 
     await db
@@ -413,9 +461,18 @@ export async function pollTracker(
         lastErrorAt: null,
         consecutiveFailures: 0,
         pausedAt: null,
+        autoPauseAlertedAt: null,
         updatedAt: timestamp,
       })
       .where(eq(trackers.id, tracker.id))
+
+    if (wasAutoPaused) {
+      await notifyRecovered({
+        name: tracker.name,
+        lastError: tracker.lastError,
+        pausedAt: tracker.pausedAt,
+      })
+    }
 
     if (wasPaused || hadFailures) {
       log.info(
@@ -432,12 +489,16 @@ export async function pollTracker(
   } catch (error) {
     const raw = error instanceof Error ? error.message : "Unknown error"
     const message = sanitizeNetworkError(raw, "Poll failed")
+    // Underlying cause (sanitized: no URLs paths/queries, cookies, tokens) so "Poll failed" is diagnosable
+    const detail = sanitizeErrorDetail(raw)
+    const wasAutoPaused = isAutoPaused(tracker)
     log.error(
       {
         trackerId,
         trackerName: tracker?.name,
-        source: isManual ? "manual" : "scheduled",
+        source: isManual ? "manual" : wasAutoPaused ? "auto-resume" : "scheduled",
         previousFailures: tracker?.consecutiveFailures ?? "unknown",
+        rawError: detail,
       },
       `Poll failed for tracker ${trackerId}: ${message}`
     )
@@ -450,7 +511,10 @@ export async function pollTracker(
           lastError: message,
           lastErrorAt: now,
           consecutiveFailures: sql`${trackers.consecutiveFailures} + 1`,
-          pausedAt: sql`CASE WHEN ${trackers.consecutiveFailures} + 1 >= ${POLL_FAILURE_THRESHOLD} THEN ${now.toISOString()}::timestamp ELSE ${trackers.pausedAt} END`,
+          // COALESCE keeps the original pause time across failed auto-resume retries
+          pausedAt: sql`COALESCE(${trackers.pausedAt}, CASE WHEN ${trackers.consecutiveFailures} + 1 >= ${POLL_FAILURE_THRESHOLD} THEN ${now.toISOString()}::timestamp ELSE NULL END)`,
+          // Stamp the initial alert time atomically on the not-paused -> auto-paused transition
+          autoPauseAlertedAt: sql`CASE WHEN ${trackers.pausedAt} IS NULL AND ${trackers.userPausedAt} IS NULL AND ${trackers.consecutiveFailures} + 1 >= ${POLL_FAILURE_THRESHOLD} THEN ${now.toISOString()}::timestamp ELSE ${trackers.autoPauseAlertedAt} END`,
           updatedAt: now,
         })
         .where(eq(trackers.id, trackerId))
@@ -458,6 +522,17 @@ export async function pollTracker(
           consecutiveFailures: trackers.consecutiveFailures,
           pausedAt: trackers.pausedAt,
         })
+
+      const newlyAutoPaused = !!updated?.pausedAt && !tracker.pausedAt && !tracker.userPausedAt
+      if (newlyAutoPaused) {
+        await notifyAutoPaused(
+          { name: tracker.name, lastError: detail, pausedAt: updated?.pausedAt ?? now },
+          now.getTime()
+        )
+      } else if (wasAutoPaused) {
+        // Failed auto-resume retry: stays paused; backoff advances via consecutiveFailures.
+        await maybeSendStillPausedAlert(tracker, detail, now)
+      }
 
       if (updated?.pausedAt) {
         log.warn(
@@ -467,6 +542,7 @@ export async function pollTracker(
             consecutiveFailures: updated.consecutiveFailures,
             threshold: POLL_FAILURE_THRESHOLD,
             lastError: message,
+            rawError: detail,
           },
           `Tracker ${trackerId} auto-paused after ${updated.consecutiveFailures} consecutive failures`
         )
@@ -584,9 +660,26 @@ export async function pollAllTrackers(encryptionKey: Buffer): Promise<void> {
     .where(eq(trackers.isActive, true))
 
   const now = Date.now()
+  const stillPaused: typeof allTrackers = []
 
   const overdue = allTrackers.filter((tracker) => {
     const pause = getPauseState(tracker)
+    // Auto-paused (failure, NOT user-paused): retry on backoff. getPauseState reports
+    // reason "user" whenever userPausedAt is set, so user-paused trackers never get here.
+    if (pause.isPaused && pause.reason === "failure") {
+      if (isAutoResumeDue(tracker, now)) {
+        log.info(
+          {
+            tracker: tracker.name,
+            consecutiveFailures: tracker.consecutiveFailures,
+            pausedAt: tracker.pausedAt?.toISOString() ?? null,
+          },
+          "auto-resume retry for auto-paused tracker"
+        )
+        return true
+      }
+      stillPaused.push(tracker)
+    }
     if (pause.isPaused) {
       log.debug(
         {
@@ -603,6 +696,11 @@ export async function pollAllTrackers(encryptionKey: Buffer): Promise<void> {
     const lastPoll = tracker.lastPolledAt?.getTime() ?? 0
     return now - lastPoll >= globalIntervalMs - BATCH_TOLERANCE_MS
   })
+
+  // "Still paused" re-alerts for auto-paused trackers not being retried this tick
+  for (const tracker of stillPaused) {
+    await maybeSendStillPausedAlert(tracker, tracker.lastError, new Date(now))
+  }
 
   if (overdue.length === 0) return
 

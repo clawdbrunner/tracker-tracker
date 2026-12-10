@@ -16,6 +16,7 @@ const mockTracker = {
   consecutiveFailures: 0,
   pausedAt: null,
   userPausedAt: null,
+  autoPauseAlertedAt: null,
   color: "#00d4ff",
   qbtTag: null,
   mouseholeUrl: null,

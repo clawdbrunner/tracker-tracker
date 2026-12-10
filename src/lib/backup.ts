@@ -154,6 +154,7 @@ export async function generateBackupPayload(): Promise<BackupPayload> {
       lastErrorAt: _lea,
       consecutiveFailures: _cf,
       pausedAt: _pa,
+      autoPauseAlertedAt: _apa,
       ...rest
     } = t
     return serializeRow(rest as Record<string, unknown>)

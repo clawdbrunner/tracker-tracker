@@ -261,6 +261,7 @@ export const trackerColumns = {
   consecutiveFailures: trackers.consecutiveFailures,
   pausedAt: trackers.pausedAt,
   userPausedAt: trackers.userPausedAt,
+  autoPauseAlertedAt: trackers.autoPauseAlertedAt,
   color: trackers.color,
   qbtTag: trackers.qbtTag,
   mouseholeUrl: trackers.mouseholeUrl,

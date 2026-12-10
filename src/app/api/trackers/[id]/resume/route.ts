@@ -59,6 +59,7 @@ export async function POST(_request: Request, props: RouteContext) {
         lastError: null,
         lastErrorAt: null,
         consecutiveFailures: 0,
+        autoPauseAlertedAt: null,
         updatedAt: new Date(),
       })
       .where(eq(trackers.id, trackerId))
