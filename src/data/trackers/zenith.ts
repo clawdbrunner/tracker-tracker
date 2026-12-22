@@ -13,6 +13,7 @@ export const zenith: TrackerRegistryEntry = {
   // ── Platform & API ──────────────────────────────────────────────────
   platform: "unit3d",
   apiPath: "/api/user",
+  unit3dAuthStyle: "bearer",
 
   // ── Content ─────────────────────────────────────────────────────────
   specialty: "General",
