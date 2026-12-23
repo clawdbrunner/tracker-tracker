@@ -22,6 +22,13 @@ import {
   XbtitAdapter,
 } from "./xbtit"
 
+beforeEach(() => {
+  vi.spyOn(global, "fetch").mockImplementation(() => Promise.reject(new Error("unstubbed fetch")))
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
 const BASE_URL = "https://hd-space.org"
 const VALID_TOKEN = JSON.stringify({ username: "tester", password: "s3cret", uid: "1001" })
 
@@ -287,13 +294,15 @@ describe("xbtit adapter — HD-Space", () => {
   })
 
   it("[HS-cf] Cloudflare challenge on login sets cloudflare challenge, one attempt", async () => {
-    const fetchSpy = vi.spyOn(global, "fetch").mockResolvedValueOnce(
-      headerResponse(403, { "cf-mitigated": "challenge" }, CF_HTML)
-    )
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(headerResponse(403, { "cf-mitigated": "challenge" }, CF_HTML))
+      .mockResolvedValueOnce(headerResponse(403, { "cf-mitigated": "challenge" }, CF_HTML))
 
     await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
       new Error(XBTIT_CF_ERROR)
     )
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
     await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
       new Error("cloudflare challenge")
     )
