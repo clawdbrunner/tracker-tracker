@@ -12,6 +12,7 @@ import { IptorrentsAdapter } from "./iptorrents"
 import { MamAdapter } from "./mam"
 import { NebulanceAdapter } from "./nebulance"
 import { PussytorrentsAdapter } from "./pussytorrents"
+import { RutrackerAdapter } from "./rutracker"
 import { TorrentleechAdapter } from "./torrentleech"
 import type { FetchOptions, TrackerAdapter } from "./types"
 import { Unit3dAdapter } from "./unit3d"
@@ -30,6 +31,7 @@ const adapters: Record<string, TrackerAdapter> = {
   mam: new MamAdapter(),
   nebulance: new NebulanceAdapter(),
   pussytorrents: new PussytorrentsAdapter(),
+  rutracker: new RutrackerAdapter(),
   torrentleech: new TorrentleechAdapter(),
   unit3d: new Unit3dAdapter(),
 }

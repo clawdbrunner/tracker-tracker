@@ -47,6 +47,7 @@ export * from "./pussytorrents"
 export * from "./racing4everyone"
 export * from "./redacted"
 export * from "./reelflix"
+export * from "./rutracker"
 export * from "./secretcinema"
 export * from "./seedpool"
 export * from "./skipthecommercials"
@@ -102,6 +103,7 @@ import { pussytorrents } from "./pussytorrents"
 import { racing4everyone } from "./racing4everyone"
 import { redacted } from "./redacted"
 import { reelflix } from "./reelflix"
+import { rutracker } from "./rutracker"
 import { secretcinema } from "./secretcinema"
 import { seedpool } from "./seedpool"
 import { skipthecommercials } from "./skipthecommercials"
@@ -158,6 +160,7 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   racing4everyone,
   redacted,
   reelflix,
+  rutracker,
   secretcinema,
   seedpool,
   skipthecommercials,
