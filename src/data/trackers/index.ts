@@ -43,6 +43,7 @@ export * from "./orpheus"
 export * from "./passthepopcorn"
 export * from "./phoenixproject"
 export * from "./privatehd"
+export * from "./pussytorrents"
 export * from "./racing4everyone"
 export * from "./redacted"
 export * from "./reelflix"
@@ -97,6 +98,7 @@ import { orpheus } from "./orpheus"
 import { passthepopcorn } from "./passthepopcorn"
 import { phoenixproject } from "./phoenixproject"
 import { privatehd } from "./privatehd"
+import { pussytorrents } from "./pussytorrents"
 import { racing4everyone } from "./racing4everyone"
 import { redacted } from "./redacted"
 import { reelflix } from "./reelflix"
@@ -152,6 +154,7 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   passthepopcorn,
   phoenixproject,
   privatehd,
+  pussytorrents,
   racing4everyone,
   redacted,
   reelflix,

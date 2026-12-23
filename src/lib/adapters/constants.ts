@@ -13,6 +13,7 @@ export const VALID_PLATFORM_TYPES = [
   "iptorrents",
   "torrentleech",
   "bitporn",
+  "pussytorrents",
 ] as const
 export type PlatformType = (typeof VALID_PLATFORM_TYPES)[number]
 
@@ -30,4 +31,5 @@ export const DEFAULT_API_PATHS: Record<string, string> = {
   iptorrents: "/profile",
   torrentleech: "/profile",
   bitporn: "/api/me",
+  pussytorrents: "/profile",
 }
