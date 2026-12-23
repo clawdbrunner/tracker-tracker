@@ -178,6 +178,30 @@ describe("sanitizeNetworkError", () => {
       "cloudflare challenge"
     )
   })
+
+  it("[HS-cf-neg] IPTorrents cloudflare error keeps its base mapping", () => {
+    const raw = "Cloudflare challenge detected — cookies need refreshing"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
+
+  it("[HS-cf-neg] AvistaZ cloudflare error keeps its base mapping", () => {
+    const raw = "Cloudflare challenge detected — cf_clearance cookie needs refreshing"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
+
+  it("[HS-cf-neg] TorrentLeech cloudflare error keeps its base mapping", () => {
+    const raw = "Cloudflare challenge detected — TorrentLeech session needs refreshing"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
+
+  it("[HS-cf-neg] DigitalCore cloudflare error keeps its base mapping", () => {
+    const raw = "DigitalCore returned HTML instead of JSON (maintenance page or Cloudflare challenge)"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
 })
 
 // classifyFetchError

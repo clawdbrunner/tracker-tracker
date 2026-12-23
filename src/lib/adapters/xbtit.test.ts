@@ -197,7 +197,7 @@ describe("xbtit adapter — HD-Space", () => {
     const methods = fetchSpy.mock.calls.map((call) => (call[1] as RequestInit | undefined)?.method)
     expect(methods.filter((m) => m === "POST")).toHaveLength(2)
 
-    fetchSpy.mockReset()
+    fetchSpy.mockClear()
     fetchSpy
       .mockResolvedValueOnce(pageResponse(LOGIN_FORM_HTML))
       .mockResolvedValueOnce(loginResponse())
@@ -220,7 +220,7 @@ describe("xbtit adapter — HD-Space", () => {
     )
     expect(fetchSpy.mock.calls[1][0]).toContain("uid=4242")
 
-    fetchSpy.mockReset()
+    fetchSpy.mockClear()
     resetXbtitCookieCache()
     fetchSpy
       .mockResolvedValueOnce(loginResponse(["uid=777; path=/", "pass=hash777; path=/"]))
@@ -234,7 +234,7 @@ describe("xbtit adapter — HD-Space", () => {
     )
     expect(fetchSpy.mock.calls[1][0]).toContain("uid=777")
 
-    fetchSpy.mockReset()
+    fetchSpy.mockClear()
     resetXbtitCookieCache()
     await expect(
       adapter.fetchStats(BASE_URL, JSON.stringify({ username: "tester", password: "s3cret" }), "")
