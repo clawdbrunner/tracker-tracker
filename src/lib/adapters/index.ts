@@ -3,6 +3,7 @@
 import type { Agent as HttpAgent } from "node:http"
 import { findRegistryEntry } from "@/data/tracker-registry"
 import { AvistazAdapter } from "./avistaz"
+import { BitpornAdapter } from "./bitporn"
 import { BtnAdapter } from "./btn"
 import { DigitalCoreAdapter } from "./digitalcore"
 import { GazelleAdapter } from "./gazelle"
@@ -19,6 +20,7 @@ export { DEFAULT_API_PATHS, VALID_PLATFORM_TYPES } from "./constants"
 
 const adapters: Record<string, TrackerAdapter> = {
   avistaz: new AvistazAdapter(),
+  bitporn: new BitpornAdapter(),
   btn: new BtnAdapter(),
   digitalcore: new DigitalCoreAdapter(),
   gazelle: new GazelleAdapter(),

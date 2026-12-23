@@ -13,6 +13,7 @@ export * from "./asiancinema"
 export * from "./avistaz"
 export * from "./beyondhd"
 export * from "./bibliotik"
+export * from "./bitporn"
 export * from "./blutopia"
 export * from "./broadcasthenet"
 export * from "./cathoderaytube"
@@ -66,6 +67,7 @@ import { asiancinema } from "./asiancinema"
 import { avistaz } from "./avistaz"
 import { beyondhd } from "./beyondhd"
 import { bibliotik } from "./bibliotik"
+import { bitporn } from "./bitporn"
 import { blutopia } from "./blutopia"
 import { broadcasthenet } from "./broadcasthenet"
 import { cathoderaytube } from "./cathoderaytube"
@@ -120,6 +122,7 @@ export const ALL_TRACKERS: TrackerRegistryEntry[] = [
   avistaz,
   beyondhd,
   bibliotik,
+  bitporn,
   blutopia,
   broadcasthenet,
   cathoderaytube,

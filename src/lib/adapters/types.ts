@@ -28,6 +28,7 @@ export interface TrackerStats {
     | MamPlatformMeta
     | AvistazPlatformMeta
     | DigitalCorePlatformMeta
+    | BitpornPlatformMeta
 }
 
 export interface GGnPlatformMeta {
@@ -144,6 +145,11 @@ export interface DigitalCorePlatformMeta {
   hearts?: number
 }
 
+export interface BitpornPlatformMeta {
+  hnrPending?: number
+  hnrOpen?: number
+}
+
 export interface AvistazPlatformMeta {
   donor?: boolean
   vipExpiry?: string | null
@@ -171,6 +177,7 @@ export type PlatformMeta =
   | MamPlatformMeta
   | AvistazPlatformMeta
   | DigitalCorePlatformMeta
+  | BitpornPlatformMeta
 
 /** Maps platformType string → the corresponding PlatformMeta variant */
 export interface PlatformMetaMap {
@@ -180,6 +187,7 @@ export interface PlatformMetaMap {
   mam: MamPlatformMeta
   avistaz: AvistazPlatformMeta
   digitalcore: DigitalCorePlatformMeta
+  bitporn: BitpornPlatformMeta
 }
 
 /**
