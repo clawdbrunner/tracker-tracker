@@ -171,6 +171,13 @@ describe("sanitizeNetworkError", () => {
   it("uses a custom fallback when provided", () => {
     expect(sanitizeNetworkError("Unknown error", "Polling failed")).toBe("Polling failed")
   })
+
+  it("[HS-cf] keeps cloudflare challenge as the last_error text", () => {
+    expect(sanitizeNetworkError("cloudflare challenge", "Poll failed")).toBe("cloudflare challenge")
+    expect(sanitizeNetworkError("cloudflare challenge", "Connection failed")).toBe(
+      "cloudflare challenge"
+    )
+  })
 })
 
 // classifyFetchError
