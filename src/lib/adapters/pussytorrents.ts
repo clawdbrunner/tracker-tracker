@@ -109,7 +109,16 @@ async function login(baseUrl: string, username: string, password: string): Promi
 // Profile page parser
 // ---------------------------------------------------------------------------
 
-const PT_HNR_RE = /(?:Hit\s*(?:&amp;|&|and)\s*Runs?|H(?:&amp;|&)R|HnR)\s*:?\s*(\d+)/i
+const PT_SIZE_RE = /^\s*([\d.,]+\s*[KMGTP]?i?B)\b/i
+
+function ptText(s: string | undefined | null): string {
+  return (s ?? "").replace(/&nbsp;/g, " ").replace(/\u00a0/g, " ")
+}
+
+function ptSizeFromNode(node: { textContent?: string | null } | null | undefined): string {
+  const match = ptText(node?.textContent).match(PT_SIZE_RE)
+  return match?.[1] ?? ""
+}
 
 export function parsePtProfile(html: string, username: string): TrackerStats {
   if (html.includes("/user/account/login") || !html.includes("/user/account/logout")) {
@@ -125,14 +134,19 @@ export function parsePtProfile(html: string, username: string): TrackerStats {
   }
 
   const doc = parseHtml(html)
-  const text = (doc.textContent ?? "").replace(/\u00a0/g, " ")
 
-  const uploadedText = doc.querySelector(".profile-uploaded-details")?.textContent?.trim() ?? ""
-  const downloadedText = doc.querySelector(".profile-downloaded-details")?.textContent?.trim() ?? ""
-  const uploadedRaw =
-    uploadedText || text.match(/Uploaded\s*:?\s*([\d.,]+\s*[KMGTP]?i?B)\b/i)?.[1] || ""
-  const downloadedRaw =
-    downloadedText || text.match(/Downloaded\s*:?\s*([\d.,]+\s*[KMGTP]?i?B)\b/i)?.[1] || ""
+  const upSpan = doc.querySelector("span.uploaded")
+  const downSpan = doc.querySelector("span.downloaded")
+  let uploadedRaw = ptSizeFromNode(upSpan?.nextSibling)
+  let downloadedRaw = ptSizeFromNode(downSpan?.nextSibling)
+
+  const sidebar = doc.querySelector("div.btn-group-vertical")
+  if (sidebar && (!uploadedRaw || !downloadedRaw)) {
+    const upIcon = sidebar.querySelector("i.icon-arrow-up")
+    const downIcon = sidebar.querySelector("i.icon-arrow-down")
+    if (!uploadedRaw) uploadedRaw = ptSizeFromNode(upIcon?.parentNode)
+    if (!downloadedRaw) downloadedRaw = ptSizeFromNode(downIcon?.parentNode)
+  }
 
   if (!uploadedRaw || !downloadedRaw) {
     throw new Error(
@@ -143,46 +157,30 @@ export function parsePtProfile(html: string, username: string): TrackerStats {
   const uploadedBytes = parseBytes(uploadedRaw.replace(/,/g, ""))
   const downloadedBytes = parseBytes(downloadedRaw.replace(/,/g, ""))
 
-  const ratioText = doc.querySelector(".profile-ratio-details")?.textContent?.trim() ?? ""
-  const ratioRaw = ratioText || text.match(/Ratio\s*:?\s*([\d.,]+|∞|Inf\w*)/i)?.[1] || ""
+  let ratioRaw = ""
+  for (const span of doc.querySelectorAll("span.alt")) {
+    if ((span.textContent ?? "").trim().startsWith("Ratio:")) {
+      ratioRaw = ptText(span.nextSibling?.textContent).trim()
+      break
+    }
+  }
+  if (!ratioRaw) {
+    ratioRaw =
+      ptText(doc.textContent).match(/Ratio\s*:?\s*([\d.,]+|∞|Inf\w*)/i)?.[1] ?? ""
+  }
   let ratio = 0
   if (ratioRaw && !ratioRaw.includes("∞") && !/^inf/i.test(ratioRaw)) {
     ratio = parseFloat(ratioRaw.replace(/,/g, "")) || 0
   }
 
-  // Active seeding/leeching counts appear as header menu items with tooltip
-  // titles ("Uploaded (Seeding)" / "Downloaded (Leeching)").
-  let seedingCount = 0
-  let leechingCount = 0
-  let foundCounts = false
-  for (const item of doc.querySelectorAll(".div-menu-item")) {
-    const title = item.getAttribute("title") ?? ""
-    const numMatch = item.textContent?.match(/[\d,]+/)
-    const count = numMatch ? parseInt(numMatch[0].replace(/,/g, ""), 10) : 0
-    if (/seeding/i.test(title)) {
-      seedingCount = count
-      foundCounts = true
-    } else if (/leeching/i.test(title)) {
-      leechingCount = count
-      foundCounts = true
+  let group = "User"
+  for (const row of doc.querySelectorAll("tr")) {
+    const cells = row.querySelectorAll("td")
+    if (cells.length >= 2 && (cells[0].textContent ?? "").trim() === "Class") {
+      group = (cells[1].textContent ?? "").trim() || "User"
+      break
     }
   }
-  if (!foundCounts) {
-    const seedingMatch = text.match(/Seeding\s*:?\s*\(?\s*(\d+)/i)
-    if (seedingMatch) seedingCount = parseInt(seedingMatch[1], 10)
-    const leechingMatch = text.match(/Leeching\s*:?\s*\(?\s*(\d+)/i)
-    if (leechingMatch) leechingCount = parseInt(leechingMatch[1], 10)
-  }
-
-  const bonusMatch = text.match(/(?:Bonus(?:\s*Points)?|Points)\s*:?\s*([\d,]+(?:\.\d+)?)/i)
-  const seedbonus = bonusMatch ? parseFloat(bonusMatch[1].replace(/,/g, "")) : null
-
-  const hnrMatch = text.match(PT_HNR_RE)
-  const hitAndRuns = hnrMatch ? parseInt(hnrMatch[1], 10) : null
-
-  let group = "User"
-  const classMatch = text.match(/Class:?\s*\n?\s*([A-Za-z][A-Za-z ]*)/)
-  if (classMatch) group = classMatch[1].trim()
 
   return {
     username,
@@ -191,10 +189,10 @@ export function parsePtProfile(html: string, username: string): TrackerStats {
     downloadedBytes,
     ratio,
     bufferBytes: computeBufferBytes(uploadedBytes, downloadedBytes),
-    seedingCount,
-    leechingCount,
-    seedbonus,
-    hitAndRuns,
+    seedingCount: 0,
+    leechingCount: 0,
+    seedbonus: null,
+    hitAndRuns: null,
     requiredRatio: null,
     warned: null,
     freeleechTokens: null,

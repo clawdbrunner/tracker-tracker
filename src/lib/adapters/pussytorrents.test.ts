@@ -19,28 +19,46 @@ const BASE_URL = "https://pussytorrents.org"
 const CREDS_JSON = JSON.stringify({ username: "ptuser", password: "s3cret-PASS-xyz" })
 const COOKIE_VALUE = "COOKIE-VALUE-xyz"
 
-const FIXTURE_A = `<!doctype html><html><head><title>PussyTorrents</title></head><body>
+const FIXTURE_REAL = `<!doctype html><html><head><title>Profile for ptuser :: Pussytorrents.org</title></head><body>
   <a href="/user/account/logout">Logout</a>
-  <span class="profile-uploaded-details">12.50 GB</span>
-  <span class="profile-downloaded-details">3.25 GB</span>
-  <span class="profile-ratio-details">3.846</span>
-  <div class="div-menu-item" title="Uploaded (Seeding)">7</div>
-  <div class="div-menu-item" title="Downloaded (Leeching)">1</div>
-  <p>Bonus Points: 1,234.5</p>
-  <p>Hit &amp; Runs: 2</p>
-  <p>Class: Power User</p>
+  <div class="header"><span class="alt">Ratio: </span>8.23 &nbsp; <span title="Uploaded" class="uploaded">UL:</span> 12.34 GB&nbsp; <span title="Downloaded" class="downloaded">DL:</span> 1.5 GB&nbsp; <span title="Download Slots" class="alt">DL Slots:</span> Unlimited</div>
+  <div class="btn-group-vertical">
+    <a href="/user/details/ptuser" class="btn"><i class="icon-user"></i> ptuser</a>
+    <a href="#" class="btn"><i class="icon-arrow-down"></i> 1.5 GB</a>
+    <a href="#" class="btn"><i class="icon-arrow-up"></i> 12.34 GB</a>
+    <a href="#" class="btn"><i class="icon-retweet"></i> Ratio: 8.23</a>
+  </div>
+  <table>
+    <tr><td>Class</td><td>Power User</td></tr>
+  </table>
 </body></html>`
 
-const FIXTURE_B = `<!doctype html><html><head><title>PussyTorrents</title></head><body>
+const FIXTURE_ZERO = `<!doctype html><html><head><title>Profile for ptuser :: Pussytorrents.org</title></head><body>
   <a href="/user/account/logout">Logout</a>
-  <p>Uploaded: 12.50 GB</p>
-  <p>Downloaded: 3.25 GB</p>
-  <p>Ratio: 3.846</p>
-  <p>Seeding: 7</p>
-  <p>Leeching: 1</p>
-  <p>Bonus: 1,234.5</p>
-  <p>H&amp;R: 2</p>
-  <p>Class: Power User</p>
+  <div class="header"><span class="alt">Ratio: </span>inf. &nbsp; <span title="Uploaded" class="uploaded">UL:</span> 0 B&nbsp; <span title="Downloaded" class="downloaded">DL:</span> 0 B&nbsp; <span title="Download Slots" class="alt">DL Slots:</span> Unlimited</div>
+  <div class="btn-group-vertical">
+    <a href="/user/details/ptuser" class="btn"><i class="icon-user"></i> ptuser</a>
+    <a href="#" class="btn"><i class="icon-arrow-down"></i> 0 B</a>
+    <a href="#" class="btn"><i class="icon-arrow-up"></i> 0 B</a>
+    <a href="#" class="btn"><i class="icon-retweet"></i> Ratio: inf.</a>
+  </div>
+  <table>
+    <tr><td>Class</td><td>Registered</td></tr>
+  </table>
+</body></html>`
+
+const FIXTURE_SIDEBAR_ONLY = `<!doctype html><html><head><title>Profile for ptuser :: Pussytorrents.org</title></head><body>
+  <a href="/user/account/logout">Logout</a>
+  <div class="header"><span class="alt">Ratio: </span>8.23 &nbsp; <span title="Download Slots" class="alt">DL Slots:</span> Unlimited</div>
+  <div class="btn-group-vertical">
+    <a href="/user/details/ptuser" class="btn"><i class="icon-user"></i> ptuser</a>
+    <a href="#" class="btn"><i class="icon-arrow-down"></i> 1.5 GB</a>
+    <a href="#" class="btn"><i class="icon-arrow-up"></i> 12.34 GB</a>
+    <a href="#" class="btn"><i class="icon-retweet"></i> Ratio: 8.23</a>
+  </div>
+  <table>
+    <tr><td>Class</td><td>Power User</td></tr>
+  </table>
 </body></html>`
 
 function loginOkResponse(): Response {
@@ -81,7 +99,7 @@ async function captureError(promise: Promise<unknown>): Promise<Error> {
 describe("PussytorrentsAdapter", () => {
   it("[PT-login] login posts the form then fetches the profile with the session cookie", async () => {
     const fetchMock = vi.mocked(globalThis.fetch)
-    fetchMock.mockResolvedValueOnce(loginOkResponse()).mockResolvedValueOnce(pageResponse(FIXTURE_A))
+    fetchMock.mockResolvedValueOnce(loginOkResponse()).mockResolvedValueOnce(pageResponse(FIXTURE_REAL))
 
     const adapter = new PussytorrentsAdapter()
     const stats = await adapter.fetchStats(BASE_URL, CREDS_JSON, "/profile")
@@ -102,16 +120,16 @@ describe("PussytorrentsAdapter", () => {
     expect(profileCall[0]).toBe("https://pussytorrents.org/profile/ptuser")
     expect(headersOf(profileCall).Cookie).toBe(`ptsess=${COOKIE_VALUE}`)
 
-    expect(stats.uploadedBytes).toBe(12500000000n)
+    expect(stats.uploadedBytes).toBe(12340000000n)
   })
 
   it("[PT-login] each poll is one login plus one profile request, never more", async () => {
     const fetchMock = vi.mocked(globalThis.fetch)
     fetchMock
       .mockResolvedValueOnce(loginOkResponse())
-      .mockResolvedValueOnce(pageResponse(FIXTURE_A))
+      .mockResolvedValueOnce(pageResponse(FIXTURE_REAL))
       .mockResolvedValueOnce(loginOkResponse())
-      .mockResolvedValueOnce(pageResponse(FIXTURE_A))
+      .mockResolvedValueOnce(pageResponse(FIXTURE_REAL))
 
     const adapter = new PussytorrentsAdapter()
     await adapter.fetchStats(BASE_URL, CREDS_JSON, "/profile")
@@ -128,59 +146,55 @@ describe("PussytorrentsAdapter", () => {
 })
 
 describe("parsePtProfile", () => {
-  it("[PT-fields] every stat is mapped from the TL-style profile", () => {
-    const stats = parsePtProfile(FIXTURE_A, "ptuser")
+  it("[PT-fields] real header maps up/down/ratio/class", () => {
+    const stats = parsePtProfile(FIXTURE_REAL, "ptuser")
     expect(stats.username).toBe("ptuser")
     expect(stats.group).toBe("Power User")
-    expect(stats.uploadedBytes).toBe(12500000000n)
-    expect(stats.downloadedBytes).toBe(3250000000n)
-    expect(stats.ratio).toBeCloseTo(3.846)
-    expect(stats.bufferBytes).toBe(9250000000n)
-    expect(stats.seedingCount).toBe(7)
-    expect(stats.leechingCount).toBe(1)
-    expect(stats.seedbonus).toBeCloseTo(1234.5)
-    expect(stats.hitAndRuns).toBe(2)
-    expect(stats.requiredRatio).toBeNull()
-    expect(stats.warned).toBeNull()
-    expect(stats.freeleechTokens).toBeNull()
-  })
-
-  it("[PT-fields] plain-label profile maps the same values", () => {
-    const stats = parsePtProfile(FIXTURE_B, "ptuser")
-    expect(stats.username).toBe("ptuser")
-    expect(stats.group).toBe("Power User")
-    expect(stats.uploadedBytes).toBe(12500000000n)
-    expect(stats.downloadedBytes).toBe(3250000000n)
-    expect(stats.ratio).toBeCloseTo(3.846)
-    expect(stats.bufferBytes).toBe(9250000000n)
-    expect(stats.seedingCount).toBe(7)
-    expect(stats.leechingCount).toBe(1)
-    expect(stats.seedbonus).toBeCloseTo(1234.5)
-    expect(stats.hitAndRuns).toBe(2)
-    expect(stats.requiredRatio).toBeNull()
-    expect(stats.warned).toBeNull()
-    expect(stats.freeleechTokens).toBeNull()
-  })
-
-  it("[PT-fields] infinite ratio is 0 and absent bonus/H&R are null", () => {
-    const html = `<!doctype html><html><body>
-      <a href="/user/account/logout">Logout</a>
-      <p>Uploaded: 1.00 GB</p>
-      <p>Downloaded: 0 B</p>
-      <p>Ratio: ∞</p>
-    </body></html>`
-    const stats = parsePtProfile(html, "ptuser")
-    expect(stats.uploadedBytes).toBe(1000000000n)
-    expect(stats.downloadedBytes).toBe(0n)
-    expect(stats.ratio).toBe(0)
+    expect(stats.uploadedBytes).toBe(12340000000n)
+    expect(stats.downloadedBytes).toBe(1500000000n)
+    expect(stats.ratio).toBeCloseTo(8.23)
+    expect(stats.bufferBytes).toBe(10840000000n)
+    expect(stats.seedingCount).toBe(0)
+    expect(stats.leechingCount).toBe(0)
     expect(stats.seedbonus).toBeNull()
     expect(stats.hitAndRuns).toBeNull()
+    expect(stats.requiredRatio).toBeNull()
+    expect(stats.warned).toBeNull()
+    expect(stats.freeleechTokens).toBeNull()
   })
 
-  it("[PT-fields] missing uploaded/downloaded throws a named error", () => {
-    const html = `<!doctype html><html><body>
+  it("[PT-fields] sidebar fallback maps up and down by icon, not position", () => {
+    const stats = parsePtProfile(FIXTURE_SIDEBAR_ONLY, "ptuser")
+    expect(stats.uploadedBytes).toBe(12340000000n)
+    expect(stats.downloadedBytes).toBe(1500000000n)
+  })
+
+  it("[PT-zero] 0 B and inf. map to 0/0/ratio 0 without error", () => {
+    let stats: ReturnType<typeof parsePtProfile> | undefined
+    expect(() => {
+      stats = parsePtProfile(FIXTURE_ZERO, "ptuser")
+    }).not.toThrow()
+    expect(stats?.uploadedBytes).toBe(0n)
+    expect(stats?.downloadedBytes).toBe(0n)
+    expect(stats?.ratio).toBe(0)
+    expect(stats?.bufferBytes).toBe(0n)
+    expect(stats?.group).toBe("Registered")
+    expect(stats?.seedbonus).toBeNull()
+    expect(stats?.hitAndRuns).toBeNull()
+  })
+
+  it("[PT-layout] page without span.uploaded and without the sidebar throws", () => {
+    const html = `<!doctype html><html><head><title>Profile for ptuser :: Pussytorrents.org</title></head><body>
       <a href="/user/account/logout">Logout</a>
-      <p>Class: Power User</p>
+      <div class="header"><span class="alt">Ratio: </span>8.23 &nbsp; <span title="Downloaded" class="downloaded">DL:</span> 1.5 GB&nbsp;</div>
+      <table><tr><td>Class</td><td>Power User</td></tr></table>
+    </body></html>`
+    expect(() => parsePtProfile(html, "ptuser")).toThrow("Could not find PussyTorrents profile stats")
+  })
+
+  it("[PT-layout] logged-in page with no stats at all throws, never zeros", () => {
+    const html = `<!doctype html><html><head><title>Profile for ptuser :: Pussytorrents.org</title></head><body>
+      <a href="/user/account/logout">Logout</a>
     </body></html>`
     expect(() => parsePtProfile(html, "ptuser")).toThrow("Could not find PussyTorrents profile stats")
   })
