@@ -62,7 +62,7 @@ const CAPTCHA_PAGE = `<html><head><meta charset="windows-1251"><title>Вход :
 <input type="hidden" name="cap_sid" value="x"><p>Введите код подтверждения</p></form></body></html>`
 
 function fetchMock() {
-  vi.mocked(global.fetch).mockReset()
+  vi.mocked(global.fetch).mockClear()
   return vi.mocked(global.fetch)
 }
 
@@ -217,7 +217,7 @@ describe("[RT-login] login flow and session reuse", () => {
     const profileHeaders = profileInit?.headers as Record<string, string>
     expect(profileHeaders.Cookie).toContain("bb_session=0-1234567-AbCdEfGh")
 
-    fetchSpy.mockReset()
+    fetchSpy.mockClear()
     fetchSpy.mockResolvedValueOnce(cp1251Response(PROFILE_HTML))
     const stats2 = await adapter.fetchStats(BASE, creds(), "")
     expect(stats2.ratio).toBe(2.5)
