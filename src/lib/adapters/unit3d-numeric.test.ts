@@ -53,6 +53,14 @@ describe("UNIT3D numeric fields (Zenith shape)", () => {
     expect(stats.bufferBytes).toBe(EXPECTED_BUFFER)
   })
 
+  it("[S1-seedbonus-num] JSON-number seedbonus maps to a number", async () => {
+    mockJson(zenithBody({ seedbonus: 1234.5 }))
+
+    const stats = await adapter.fetchStats(BASE_URL, TOKEN, API_PATH)
+
+    expect(stats.seedbonus).toBe(1234.5)
+  })
+
   it("FF: absent buffer derives", async () => {
     const body = zenithBody()
     delete (body as Record<string, unknown>).buffer
