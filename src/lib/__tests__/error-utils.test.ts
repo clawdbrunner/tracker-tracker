@@ -171,6 +171,37 @@ describe("sanitizeNetworkError", () => {
   it("uses a custom fallback when provided", () => {
     expect(sanitizeNetworkError("Unknown error", "Polling failed")).toBe("Polling failed")
   })
+
+  it("[HS-cf] keeps cloudflare challenge as the last_error text", () => {
+    expect(sanitizeNetworkError("cloudflare challenge", "Poll failed")).toBe("cloudflare challenge")
+    expect(sanitizeNetworkError("cloudflare challenge", "Connection failed")).toBe(
+      "cloudflare challenge"
+    )
+  })
+
+  it("[HS-cf-neg] IPTorrents cloudflare error keeps its base mapping", () => {
+    const raw = "Cloudflare challenge detected — cookies need refreshing"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
+
+  it("[HS-cf-neg] AvistaZ cloudflare error keeps its base mapping", () => {
+    const raw = "Cloudflare challenge detected — cf_clearance cookie needs refreshing"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
+
+  it("[HS-cf-neg] TorrentLeech cloudflare error keeps its base mapping", () => {
+    const raw = "Cloudflare challenge detected — TorrentLeech session needs refreshing"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
+
+  it("[HS-cf-neg] DigitalCore cloudflare error keeps its base mapping", () => {
+    const raw = "DigitalCore returned HTML instead of JSON (maintenance page or Cloudflare challenge)"
+    expect(sanitizeNetworkError(raw, "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError(raw)).toBe("Connection failed")
+  })
 })
 
 // classifyFetchError

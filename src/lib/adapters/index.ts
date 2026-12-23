@@ -15,6 +15,7 @@ import { PussytorrentsAdapter } from "./pussytorrents"
 import { TorrentleechAdapter } from "./torrentleech"
 import type { FetchOptions, TrackerAdapter } from "./types"
 import { Unit3dAdapter } from "./unit3d"
+import { XbtitAdapter } from "./xbtit"
 
 export type { PlatformType } from "./constants"
 export { DEFAULT_API_PATHS, VALID_PLATFORM_TYPES } from "./constants"
@@ -32,6 +33,7 @@ const adapters: Record<string, TrackerAdapter> = {
   pussytorrents: new PussytorrentsAdapter(),
   torrentleech: new TorrentleechAdapter(),
   unit3d: new Unit3dAdapter(),
+  xbtit: new XbtitAdapter(),
 }
 
 export function getAdapter(platformType: string): TrackerAdapter {
