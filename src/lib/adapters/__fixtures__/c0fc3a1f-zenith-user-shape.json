@@ -1,0 +1,36 @@
+{
+  "username": "<string>",
+  "group": "<string>",
+  "uploaded": 0,
+  "downloaded": 0,
+  "ratio": 0.5,
+  "buffer": null,
+  "seeding": 0,
+  "leeching": 0,
+  "seedbonus": "<string>",
+  "hit_and_runs": 0,
+  "seed_size": 0,
+  "total_seedtime": 0,
+  "avg_seed_time": 0,
+  "fl_tokens": 0,
+  "invites": 0,
+  "warnings": 0,
+  "uploads_approved": 0,
+  "upload_snatches": 0,
+  "real_ratio": 0.5,
+  "unread_mail": false,
+  "unread_notifications": false,
+  "active_events": [
+    {
+      "type": "<string>",
+      "id": 0,
+      "name": "<string>",
+      "description": "<string>",
+      "icon": "<string>",
+      "status": "<string>",
+      "url": "<string>",
+      "starts_at": "<string>",
+      "ends_at": "<string>"
+    }
+  ]
+}
