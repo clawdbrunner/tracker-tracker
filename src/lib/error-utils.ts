@@ -35,6 +35,7 @@ export function sanitizeNetworkError(raw: string, fallback = "Connection failed"
   if (/Session expired/i.test(raw)) return "Session expired"
   if (/Credentials.*missing|invalid/i.test(raw)) return "Invalid credentials"
   if (/proxy/i.test(raw)) return "Proxy connection failed"
+  if (/^RuTracker captcha required/.test(raw)) return "Captcha required — log in once in a browser"
   const apiMatch = raw.match(/Tracker API error: (\d+)/i)
   if (apiMatch) return `API returned ${apiMatch[1]}`
   return fallback

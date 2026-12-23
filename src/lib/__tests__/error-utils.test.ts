@@ -154,6 +154,25 @@ describe("sanitizeNetworkError", () => {
     expect(sanitizeNetworkError("Could not connect via proxy")).toBe("Proxy connection failed")
   })
 
+  it("[RT-captcha] keeps captcha as a clear last_error text", () => {
+    expect(
+      sanitizeNetworkError(
+        "RuTracker captcha required — log in once in a browser",
+        "Poll failed"
+      )
+    ).toBe("Captcha required — log in once in a browser")
+  })
+
+  it("[RT-captcha-neg] third-party text containing captcha keeps its base mapping", () => {
+    expect(sanitizeNetworkError("Tracker API error: 429 captcha", "Poll failed")).toBe(
+      "API returned 429"
+    )
+    expect(sanitizeNetworkError("solve the captcha to continue", "Poll failed")).toBe("Poll failed")
+    expect(sanitizeNetworkError("Notification failed: captcha", "Delivery failed")).toBe(
+      "Delivery failed"
+    )
+  })
+
   it("extracts status code from 'Tracker API error: 404'", () => {
     expect(sanitizeNetworkError("Tracker API error: 404")).toBe("API returned 404")
   })

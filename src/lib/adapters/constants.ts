@@ -3,6 +3,7 @@
 export const VALID_PLATFORM_TYPES = [
   "unit3d",
   "gazelle",
+  "rutracker",
   "ggn",
   "nebulance",
   "mam",
@@ -23,6 +24,7 @@ export const MAM_BONUS_CAP = 99999
 export const DEFAULT_API_PATHS: Record<string, string> = {
   unit3d: "/api/user",
   gazelle: "/ajax.php",
+  rutracker: "/forum/profile.php",
   ggn: "/api.php",
   nebulance: "/api.php",
   mam: "/jsonLoad.php",
