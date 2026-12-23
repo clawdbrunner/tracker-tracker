@@ -149,7 +149,12 @@ vi.mock("@/lib/privacy-db", () => ({
 // ---------------------------------------------------------------------------
 
 import type { SettingsRow } from "@/lib/server-data"
-import { serializeSettingsResponse, settingsColumns, trackerColumns } from "@/lib/server-data"
+import {
+  serializeSettingsResponse,
+  serializeSnapshot,
+  settingsColumns,
+  trackerColumns,
+} from "@/lib/server-data"
 
 // ---------------------------------------------------------------------------
 // 1. Settings column projection: encrypted fields structurally excluded
@@ -431,5 +436,45 @@ describe("trackerColumns security invariant", () => {
     for (const key of expectedKeys) {
       expect(columnKeys).toContain(key)
     }
+  })
+})
+
+// ---------------------------------------------------------------------------
+// 5. serializeSnapshot: null bufferBytes stays null (not "0")
+// ---------------------------------------------------------------------------
+
+describe("serializeSnapshot buffer", () => {
+  const mask = (v: string | null) => v
+  const baseRow = {
+    polledAt: new Date("2026-01-01T00:00:00Z"),
+    uploadedBytes: 100n,
+    downloadedBytes: 50n,
+    ratio: 2,
+    bufferBytes: null as bigint | null,
+    seedingCount: null,
+    leechingCount: null,
+    seedbonus: null,
+    hitAndRuns: null,
+    requiredRatio: null,
+    warned: null,
+    freeleechTokens: null,
+    shareScore: null,
+    username: null,
+    group: null,
+    isManual: false,
+  }
+
+  it("[B1-map-null] null bufferBytes serializes to null, not \"0\"", () => {
+    const result = serializeSnapshot({ ...baseRow, bufferBytes: null }, mask)
+    expect(result.bufferBytes).toBeNull()
+    expect(result.uploadedBytes).toBe("100")
+  })
+
+  it("[B1-map-null] real bufferBytes serializes to its string", () => {
+    const positive = serializeSnapshot({ ...baseRow, bufferBytes: 1073741824n }, mask)
+    expect(positive.bufferBytes).toBe("1073741824")
+
+    const negative = serializeSnapshot({ ...baseRow, bufferBytes: -5n }, mask)
+    expect(negative.bufferBytes).toBe("-5")
   })
 })

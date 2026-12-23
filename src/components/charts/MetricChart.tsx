@@ -80,7 +80,7 @@ const METRIC_CONFIGS: Record<Exclude<Metric, "dailyDelta">, MetricConfig> = {
   buffer: {
     label: "Buffer",
     unit: "GiB",
-    getValue: (s) => bytesToGiB(s.bufferBytes),
+    getValue: (s) => (s.bufferBytes === null ? null : bytesToGiB(s.bufferBytes)),
     allowNegative: true,
   },
   seedbonus: {

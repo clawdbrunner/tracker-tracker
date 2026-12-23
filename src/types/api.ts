@@ -70,7 +70,7 @@ export interface Snapshot extends TrackerStatFields {
   polledAt: string
   uploadedBytes: string
   downloadedBytes: string
-  bufferBytes: string
+  bufferBytes: string | null
   isManual: boolean
 }
 

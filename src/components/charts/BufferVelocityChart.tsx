@@ -66,7 +66,7 @@ function applyMovingAverage(velocities: (number | null)[], window: number): (num
 // Computation
 // ---------------------------------------------------------------------------
 
-function computeBufferVelocity(snapshots: Snapshot[]): {
+export function computeBufferVelocity(snapshots: Snapshot[]): {
   days: string[]
   velocities: (number | null)[]
 } {
@@ -93,6 +93,7 @@ function computeBufferVelocity(snapshots: Snapshot[]): {
     const curr = dayMap.get(days[i])
     // Both entries are guaranteed to exist since days comes from dayMap.keys()
     if (!prev || !curr) continue
+    if (prev.bufferBytes === null || curr.bufferBytes === null) continue
     // Allow negative values
     const velocityGiB = Number(BigInt(curr.bufferBytes) - BigInt(prev.bufferBytes)) / 1024 ** 3
 

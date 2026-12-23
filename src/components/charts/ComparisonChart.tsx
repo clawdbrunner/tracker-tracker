@@ -68,7 +68,7 @@ interface ComparisonChartProps extends FleetChartProps {
   enableStacked?: boolean
 }
 
-function getValue(snapshot: Snapshot, metric: ChartMetric): number | null {
+export function getValue(snapshot: Snapshot, metric: ChartMetric): number | null {
   switch (metric) {
     case "uploaded":
       return bytesToGiB(snapshot.uploadedBytes)
@@ -77,7 +77,7 @@ function getValue(snapshot: Snapshot, metric: ChartMetric): number | null {
     case "ratio":
       return snapshot.ratio
     case "buffer":
-      return bytesToGiB(snapshot.bufferBytes)
+      return snapshot.bufferBytes === null ? null : bytesToGiB(snapshot.bufferBytes)
     case "seedbonus":
       return snapshot.seedbonus
     case "active":

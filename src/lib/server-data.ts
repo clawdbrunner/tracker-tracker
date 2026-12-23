@@ -411,7 +411,7 @@ export async function getSnapshotsForTracker(trackerId: number, days: number): P
   return snapshots.map((s) => serializeSnapshot(s, mask))
 }
 
-function serializeSnapshot(
+export function serializeSnapshot(
   s: {
     polledAt: Date
     uploadedBytes: bigint | null
@@ -437,7 +437,7 @@ function serializeSnapshot(
     uploadedBytes: s.uploadedBytes?.toString() ?? "0",
     downloadedBytes: s.downloadedBytes?.toString() ?? "0",
     ratio: s.ratio,
-    bufferBytes: s.bufferBytes?.toString() ?? "0",
+    bufferBytes: s.bufferBytes?.toString() ?? null,
     seedingCount: s.seedingCount,
     leechingCount: s.leechingCount,
     seedbonus: s.seedbonus,

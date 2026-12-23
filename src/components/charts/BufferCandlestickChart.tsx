@@ -41,7 +41,7 @@ interface CandlestickResult {
  * open/high/low/close buffer values in GiB. Returns the day labels
  * and OHLC array in ECharts candlestick format [open, close, low, high].
  */
-function computeCandlestickData(snapshots: Snapshot[], divisor: number): CandlestickResult {
+export function computeCandlestickData(snapshots: Snapshot[], divisor: number): CandlestickResult {
   if (snapshots.length === 0) return { days: [], ohlc: [] }
 
   const sorted = [...snapshots].sort(
@@ -64,7 +64,10 @@ function computeCandlestickData(snapshots: Snapshot[], divisor: number): Candles
   const ohlc: [number, number, number, number][] = []
 
   for (const [day, snaps] of byDay) {
-    const values = snaps.map((s) => bytesToGiB(s.bufferBytes) / divisor)
+    const values = snaps
+      .filter((s) => s.bufferBytes !== null)
+      .map((s) => bytesToGiB(s.bufferBytes) / divisor)
+    if (values.length === 0) continue
     const open = values[0]
     const close = values[values.length - 1]
     const high = Math.max(...values)
@@ -87,6 +90,7 @@ function buildCandlestickOption(
   let maxGiB = 0
   for (const tracker of trackerData) {
     for (const snap of tracker.snapshots) {
+      if (snap.bufferBytes === null) continue
       const gib = bytesToGiB(snap.bufferBytes)
       if (gib > maxGiB) maxGiB = gib
     }
@@ -263,6 +267,7 @@ function BufferCandlestickChart({ trackerData, height = 360 }: BufferCandlestick
   let globalMaxGiB = 0
   for (const tracker of trackerData) {
     for (const snap of tracker.snapshots) {
+      if (snap.bufferBytes === null) continue
       const gib = bytesToGiB(snap.bufferBytes)
       if (gib > globalMaxGiB) globalMaxGiB = gib
     }
@@ -272,6 +277,7 @@ function BufferCandlestickChart({ trackerData, height = 360 }: BufferCandlestick
   const allValues: number[] = []
   for (const tracker of trackerData) {
     for (const snap of tracker.snapshots) {
+      if (snap.bufferBytes === null) continue
       allValues.push(bytesToGiB(snap.bufferBytes) / divisor)
     }
   }
