@@ -671,4 +671,122 @@ describe("xbtit FlareSolverr mode", () => {
       "cf_clearance=b; PHPSESSID=s; uid=1; pass=p"
     )
   })
+
+  it("[HS5-failcap] failed login (invalid credentials) arms the 24 h cap", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"))
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse([]))
+
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
+      "Invalid xbtit credentials"
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[1])).toBe(true)
+
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-01T01:00:00Z"))
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
+      XBTIT_LOGIN_LIMIT_ERROR
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(0)
+
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-02T00:01:00Z"))
+    fetchSpy
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[1])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[2])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[2])).toBe(false)
+  })
+
+  it("[HS5-failcap] failed login (cloudflare on the POST) arms the 24 h cap", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"))
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(headerResponse(403, { "cf-mitigated": "challenge" }, CF_HTML))
+
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
+      "cloudflare challenge"
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[1])).toBe(true)
+
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-01T01:00:00Z"))
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
+      XBTIT_LOGIN_LIMIT_ERROR
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(0)
+
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-02T00:01:00Z"))
+    fetchSpy
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[1])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[2])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[2])).toBe(false)
+  })
+
+  it("[HS5-failcap] failed login (rate limited) arms the 24 h cap", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"))
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(headerResponse(403, {}, "403 Forbidden - due to excessive requests"))
+
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(/excessive requests/)
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[1])).toBe(true)
+
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-01T01:00:00Z"))
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
+      XBTIT_LOGIN_LIMIT_ERROR
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(0)
+
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-02T00:01:00Z"))
+    fetchSpy
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[1])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[2])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[2])).toBe(false)
+  })
 })

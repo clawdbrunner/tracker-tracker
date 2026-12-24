@@ -496,8 +496,8 @@ export class XbtitAdapter implements TrackerAdapter {
         throw new Error(XBTIT_LOGIN_LIMIT_ERROR)
       }
       const clearance = await solveClearance(solverUrl, origin)
-      const loginCookies = await login(baseUrl, creds.username, creds.password, clearance)
       lastLoginAt.set(key, Date.now())
+      const loginCookies = await login(baseUrl, creds.username, creds.password, clearance)
       const fresh: XbtitSession = {
         cookies: mergeCookies(clearance.cookies, loginCookies),
         userAgent: clearance.userAgent,
