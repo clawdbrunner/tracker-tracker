@@ -416,3 +416,99 @@ export function buildEventData(
       return {}
   }
 }
+
+export async function dispatchPrewarnAlert(
+  tracker: { id: number; name: string },
+  row: { torrentId: number; name: string },
+  targets: NotificationTargetRow[],
+  encryptionKey: Buffer,
+  storeUsernames: boolean
+): Promise<void> {
+  const now = new Date()
+
+  for (const target of targets) {
+    try {
+      if (!target.enabled || !target.notifyPrewarn) continue
+      if (target.scope !== null && !target.scope.includes(tracker.id)) continue
+
+      let discordConfig: DiscordConfig | null = null
+      let ntfyConfig: NtfyConfig | null = null
+      if (target.type === "discord") {
+        try {
+          const raw = decryptNotificationConfig(target, encryptionKey)
+          if (!isDiscordConfig(raw)) {
+            log.error(
+              `dispatchPrewarnAlert: decrypted config is not a valid DiscordConfig for "${target.name}" (id=${target.id})`
+            )
+            continue
+          }
+          discordConfig = raw
+        } catch {
+          log.error(
+            `dispatchPrewarnAlert: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
+          )
+          continue
+        }
+      } else if (target.type === "ntfy") {
+        try {
+          const raw = decryptNotificationConfig(target, encryptionKey)
+          if (!isNtfyConfig(raw)) {
+            log.error(
+              `dispatchPrewarnAlert: decrypted config is not a valid NtfyConfig for "${target.name}" (id=${target.id})`
+            )
+            continue
+          }
+          ntfyConfig = raw
+        } catch {
+          log.error(
+            `dispatchPrewarnAlert: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
+          )
+          continue
+        }
+      } else {
+        log.warn(
+          `dispatchPrewarnAlert: skipping unsupported target type "${target.type}" for "${target.name}" (id=${target.id})`
+        )
+        continue
+      }
+
+      const input = {
+        eventType: "prewarn_new" as const,
+        trackerName: tracker.name,
+        includeTrackerName: target.includeTrackerName,
+        storeUsernames,
+        data: { name: row.name, torrentId: row.torrentId },
+      }
+
+      let result: DeliveryResult
+      if (discordConfig) {
+        const embed = buildDiscordEmbed(input)
+        result = await deliverDiscordWebhook(target.id, discordConfig.webhookUrl, [embed])
+      } else if (ntfyConfig) {
+        const msg = buildNtfyMessage(input)
+        result = await deliverNtfy(target.id, ntfyConfig, msg)
+      } else {
+        continue
+      }
+
+      try {
+        await db
+          .update(notificationTargets)
+          .set({
+            lastDeliveryStatus: result.status,
+            lastDeliveryAt: now,
+            lastDeliveryError: result.error ?? null,
+          })
+          .where(eq(notificationTargets.id, target.id))
+      } catch (statusErr) {
+        log.error(
+          `dispatchPrewarnAlert: delivered to "${target.name}" but failed to write delivery status: ${statusErr instanceof Error ? statusErr.message : "Unknown"}`
+        )
+      }
+    } catch (err) {
+      log.error(
+        `dispatchPrewarnAlert: failed processing target "${target.name}" (id=${target.id}): ${err instanceof Error ? err.message : "Unknown"}`
+      )
+    }
+  }
+}

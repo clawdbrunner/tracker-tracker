@@ -213,6 +213,7 @@ export const notificationTargetColumns = {
   notifyUnsatisfiedLimit: notificationTargets.notifyUnsatisfiedLimit,
   notifyActiveHnrs: notificationTargets.notifyActiveHnrs,
   notifyDownloadDisabled: notificationTargets.notifyDownloadDisabled,
+  notifyPrewarn: notificationTargets.notifyPrewarn,
   thresholds: notificationTargets.thresholds,
   includeTrackerName: notificationTargets.includeTrackerName,
   scope: notificationTargets.scope,
@@ -251,6 +252,7 @@ export function serializeNotificationTarget(row: NotificationTargetRow) {
 export const trackerColumns = {
   id: trackers.id,
   name: trackers.name,
+  encryptedLoginCredentials: trackers.encryptedLoginCredentials,
   baseUrl: trackers.baseUrl,
   apiPath: trackers.apiPath,
   platformType: trackers.platformType,

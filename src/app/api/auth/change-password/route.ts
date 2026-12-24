@@ -75,9 +75,11 @@ export async function POST(request: Request) {
   // Pre-flight: decrypt everything outside the transaction to identify
   // already-corrupted items before committing any writes.
   const trackerPlaintexts = new Map<number, string>()
+  const trackerLoginPlaintexts = new Map<number, string>()
   const clientPlaintexts = new Map<number, { username: string; password: string }>()
   const notificationPlaintexts = new Map<number, string>()
   const failedTrackers: string[] = []
+  const failedLoginTrackers: string[] = []
   const failedClients: string[] = []
   const failedNotifications: string[] = []
 
@@ -87,6 +89,7 @@ export async function POST(request: Request) {
         id: trackers.id,
         name: trackers.name,
         encryptedApiToken: trackers.encryptedApiToken,
+        encryptedLoginCredentials: trackers.encryptedLoginCredentials,
       })
       .from(trackers),
     db
@@ -115,6 +118,22 @@ export async function POST(request: Request) {
         "Failed to decrypt tracker API token during password change"
       )
       failedTrackers.push(tracker.name)
+    }
+  }
+
+  for (const tracker of allTrackers) {
+    if (!tracker.encryptedLoginCredentials) continue
+    try {
+      trackerLoginPlaintexts.set(
+        tracker.id,
+        decrypt(tracker.encryptedLoginCredentials, oldKey)
+      )
+    } catch (err) {
+      log.warn(
+        { trackerId: tracker.id, error: String(err) },
+        "Failed to decrypt tracker login credentials during password change"
+      )
+      failedLoginTrackers.push(tracker.name)
     }
   }
 
@@ -260,6 +279,18 @@ export async function POST(request: Request) {
           .where(eq(trackers.id, id))
       }
 
+      for (const tracker of allTrackers) {
+        if (!tracker.encryptedLoginCredentials) continue
+        const plain = trackerLoginPlaintexts.get(tracker.id)
+        await tx
+          .update(trackers)
+          .set({
+            encryptedLoginCredentials:
+              plain !== undefined ? encrypt(plain, newKey) : null,
+          })
+          .where(eq(trackers.id, tracker.id))
+      }
+
       for (const [id, creds] of clientPlaintexts) {
         await tx
           .update(downloadClients)
@@ -308,6 +339,11 @@ export async function POST(request: Request) {
   if (failedTrackers.length > 0) {
     warnings.push(
       `Could not re-encrypt ${failedTrackers.length} tracker API key(s). Re-enter them manually.`
+    )
+  }
+  if (failedLoginTrackers.length > 0) {
+    warnings.push(
+      `Could not re-encrypt login credentials for ${failedLoginTrackers.length} tracker(s) and cleared them. Re-enter them manually.`
     )
   }
   if (failedClients.length > 0) {

@@ -38,6 +38,7 @@ const EVENT_COLORS: Record<NotificationEventType, number> = {
   unsatisfied_limit: hexToInt(CHART_THEME.danger),
   active_hnrs: hexToInt(CHART_THEME.danger),
   download_disabled: hexToInt(CHART_THEME.danger),
+  prewarn_new: hexToInt(CHART_THEME.danger),
 }
 
 const EVENT_TITLES: Record<NotificationEventType, string> = {
@@ -55,6 +56,7 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   unsatisfied_limit: "Unsatisfied Limit Approaching",
   active_hnrs: "New Inactive Hit & Run",
   download_disabled: "Download Privileges Revoked",
+  prewarn_new: "Torrent Prewarned",
 }
 
 export interface NtfyMessage {
@@ -68,6 +70,7 @@ const NTFY_PRIORITY_HIGH: ReadonlySet<NotificationEventType> = new Set([
   "hit_and_run",
   "active_hnrs",
   "download_disabled",
+  "prewarn_new",
 ])
 
 const NTFY_PRIORITY_ELEVATED: ReadonlySet<NotificationEventType> = new Set([
@@ -172,6 +175,8 @@ function buildDescription(
     }
     case "download_disabled":
       return `${source} has lost download privileges — ratio may have dropped or account was restricted`
+    case "prewarn_new":
+      return `${source} prewarned a torrent you are seeding: **${data.name ?? "unknown"}**. Keep seeding to avoid a hit and run.`
     default:
       return `${source} triggered a notification`
   }

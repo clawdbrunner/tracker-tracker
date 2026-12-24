@@ -26,6 +26,7 @@ export const VALID_EVENT_TYPES = [
   "unsatisfied_limit",
   "active_hnrs",
   "download_disabled",
+  "prewarn_new",
 ] as const
 export type NotificationEventType = (typeof VALID_EVENT_TYPES)[number]
 

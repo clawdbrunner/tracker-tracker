@@ -41,6 +41,7 @@ import { localDateStr } from "@/lib/formatters"
 import { POLL_INTERVAL_DEFAULT } from "@/lib/limits"
 import { log } from "@/lib/logger"
 import { dispatchNotifications } from "@/lib/notifications/dispatch"
+import { runPrewarnPolls } from "@/lib/prewarn/monitor"
 import { maskUsername } from "@/lib/privacy"
 import { recordDatabaseSize } from "@/lib/server-data"
 import { getPauseState } from "@/lib/tracker-status"
@@ -739,6 +740,12 @@ export async function pollAllTrackers(encryptionKey: Buffer): Promise<void> {
       )
     )
   )
+
+  try {
+    await runPrewarnPolls(encryptionKey, enabledNotificationTargets, !privacyMode)
+  } catch (error) {
+    log.error(error, "Prewarn polling failed")
+  }
 
   // Prune old snapshots if retention is configured in app settings
   if (settings?.snapshotRetentionDays && settings.snapshotRetentionDays > 0) {

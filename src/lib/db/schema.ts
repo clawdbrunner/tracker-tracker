@@ -70,6 +70,7 @@ export const trackers = pgTable("trackers", {
   apiPath: varchar("api_path", { length: 255 }).default("/api/user").notNull(),
   platformType: varchar("platform_type", { length: 50 }).default("unit3d").notNull(),
   encryptedApiToken: text("encrypted_api_token").notNull(),
+  encryptedLoginCredentials: text("encrypted_login_credentials"),
   isActive: boolean("is_active").default(true).notNull(),
   lastPolledAt: timestamp("last_polled_at"),
   lastError: text("last_error"),
@@ -297,6 +298,7 @@ export const notificationTargets = pgTable("notification_targets", {
   notifyUnsatisfiedLimit: boolean("notify_unsatisfied_limit").default(false).notNull(),
   notifyActiveHnrs: boolean("notify_active_hnrs").default(false).notNull(),
   notifyDownloadDisabled: boolean("notify_download_disabled").default(false).notNull(),
+  notifyPrewarn: boolean("notify_prewarn").default(false).notNull(),
 
   // Event thresholds — nullable JSONB; null means use application defaults.
   // Shape: { ratioDropDelta?: number, bufferMilestoneBytes?: number }
@@ -446,6 +448,19 @@ export const dbSizeHistory = pgTable(
   },
   (table) => [uniqueIndex("uq_db_size_recorded_at").on(table.recordedAt)]
 )
+
+export const trackerLoginState = pgTable("tracker_login_state", {
+  trackerId: integer("tracker_id").primaryKey().references(() => trackers.id, { onDelete: "cascade" }),
+  lastLoginAt: timestamp("last_login_at").notNull(),
+})
+
+export const trackerPrewarns = pgTable("tracker_prewarns", {
+  id: serial("id").primaryKey(),
+  trackerId: integer("tracker_id").notNull().references(() => trackers.id, { onDelete: "cascade" }),
+  torrentId: integer("torrent_id").notNull(),
+  name: text("name").notNull(),
+  firstSeenAt: timestamp("first_seen_at").defaultNow().notNull(),
+}, (table) => [uniqueIndex("uq_tracker_prewarns_tracker_torrent").on(table.trackerId, table.torrentId)])
 
 // ── Named type exports ──────────────────────────────────────────────
 export type AppSettingsRow = typeof appSettings.$inferSelect

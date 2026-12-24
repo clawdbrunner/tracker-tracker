@@ -54,6 +54,7 @@ export async function POST(request: Request) {
       // 2. Revoke all tracker API tokens
       await tx.update(trackers).set({
         encryptedApiToken: "LOCKDOWN_REVOKED",
+        encryptedLoginCredentials: null,
         isActive: false,
         lastError: "Emergency lockdown: API token revoked",
         updatedAt: now,

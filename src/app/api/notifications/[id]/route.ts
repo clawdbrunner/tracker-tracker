@@ -70,7 +70,7 @@ export async function PATCH(req: Request, { params }: RouteContext) {
     if (!fields.config || typeof fields.config !== "object") {
       return NextResponse.json({ error: "config must be an object" }, { status: 400 })
     }
-    const type = typeof fields.type === "string" ? fields.type : existing.type
+    const type = existing.type
     const err = validateNotificationConfig(
       type as Parameters<typeof validateNotificationConfig>[0],
       fields.config as Record<string, unknown>
@@ -94,6 +94,7 @@ export async function PATCH(req: Request, { params }: RouteContext) {
     "notifyVipExpiring",
     "notifyUnsatisfiedLimit",
     "notifyActiveHnrs",
+    "notifyPrewarn",
     "includeTrackerName",
   ] as const) {
     if (key in fields) {

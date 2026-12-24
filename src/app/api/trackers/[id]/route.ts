@@ -133,6 +133,37 @@ export async function PATCH(request: Request, props: RouteContext) {
     }
   }
 
+  if (body.loginCredentials !== undefined) {
+    if (body.loginCredentials === null) {
+      updates.encryptedLoginCredentials = null
+    } else {
+      const lc = body.loginCredentials as Record<string, unknown> | null
+      const valid =
+        typeof lc === "object" &&
+        lc !== null &&
+        !Array.isArray(lc) &&
+        typeof lc.username === "string" &&
+        typeof lc.password === "string"
+      if (!valid) {
+        return NextResponse.json(
+          { error: "loginCredentials must be null or { username, password }" },
+          { status: 400 }
+        )
+      }
+      const rawUsername = (lc as { username: string }).username
+      const rawPassword = (lc as { password: string }).password
+      const username = rawUsername.trim()
+      if (username.length < 1 || username.length > 100 || rawPassword.length < 1 || rawPassword.length > 200) {
+        return NextResponse.json(
+          { error: "loginCredentials must be null or { username, password }" },
+          { status: 400 }
+        )
+      }
+      const key = decodeKey(auth)
+      updates.encryptedLoginCredentials = encrypt(JSON.stringify({ username, password: rawPassword }), key)
+    }
+  }
+
   if (typeof body.apiToken === "string") {
     const trimmedToken = (body.apiToken as string).trim()
     const [tracker] = await db

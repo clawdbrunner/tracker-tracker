@@ -35,6 +35,7 @@ export async function scrubAndDeleteAll(): Promise<void> {
 
     await tx.update(trackers).set({
       encryptedApiToken: randomHex(64),
+      encryptedLoginCredentials: null,
       name: randomHex(8),
       baseUrl: randomHex(16),
       lastError: null,

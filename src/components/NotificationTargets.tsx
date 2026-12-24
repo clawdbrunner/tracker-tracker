@@ -71,6 +71,7 @@ const DRAFT_KEYS: (keyof NotificationTarget)[] = [
   "notifyUnsatisfiedLimit",
   "notifyActiveHnrs",
   "notifyDownloadDisabled",
+  "notifyPrewarn",
   "thresholds",
   "includeTrackerName",
   "scope",
@@ -425,6 +426,13 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
           checked={draft.notifyDownloadDisabled}
           onChange={(v) => updateDraft({ notifyDownloadDisabled: v })}
           description="Alert when an AvistaZ network tracker revokes download access"
+        />
+
+        <Toggle
+          label="Prewarned torrent"
+          checked={draft.notifyPrewarn}
+          onChange={(v) => updateDraft({ notifyPrewarn: v })}
+          description="Alert when a tracker prewarns a torrent you are seeding"
         />
       </div>
 
