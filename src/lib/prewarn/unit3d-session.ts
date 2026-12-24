@@ -69,21 +69,48 @@ interface ParsedInput {
   value: string
 }
 
+function readAttr(attrs: string, attr: string): string | undefined {
+  const re = new RegExp(`(?:^|\\s)${attr}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "i")
+  const m = attrs.match(re)
+  if (!m) return undefined
+  return m[1] ?? m[2] ?? m[3]
+}
+
+function hasInput(body: string, name: string): boolean {
+  for (const m of body.matchAll(/<input\b([^>]*)>/gi)) {
+    if (readAttr(m[1] ?? "", "name") === name) return true
+  }
+  return false
+}
+
+function hasPasswordInput(body: string): boolean {
+  for (const m of body.matchAll(/<input\b([^>]*)>/gi)) {
+    if ((readAttr(m[1] ?? "", "type") ?? "").toLowerCase() === "password") return true
+  }
+  return false
+}
+
+export function findLoginForm(html: string): string | null {
+  for (const m of html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+    const _openTag = m[1] ?? ""
+    const body = m[2] ?? ""
+    if (hasInput(body, "_token") && hasPasswordInput(body)) return body
+  }
+  return null
+}
+
 function parseLoginFormInputs(html: string): ParsedInput[] {
-  const formMatch = html.match(/<form\b[^>]*\bclass\s*=\s*"[^"]*\bauth-form__form\b[^"]*"[^>]*>/i)
-  if (!formMatch || formMatch.index === undefined) return []
-  const rest = html.slice(formMatch.index + formMatch[0].length)
-  const endIndex = rest.search(/<\/form>/i)
-  const formHtml = endIndex >= 0 ? rest.slice(0, endIndex) : rest
+  const formHtml = findLoginForm(html)
+  if (formHtml === null) return []
 
   const inputs: ParsedInput[] = []
   const inputRe = /<input\b([^>]*)>/gi
   for (const m of formHtml.matchAll(inputRe)) {
     const attrs = m[1] ?? ""
-    const name = attrs.match(/\bname\s*=\s*"([^"]*)"/i)?.[1]
+    const name = readAttr(attrs, "name")
     if (!name) continue
-    const type = (attrs.match(/\btype\s*=\s*"([^"]*)"/i)?.[1] ?? "text").toLowerCase()
-    const value = attrs.match(/\bvalue\s*=\s*"([^"]*)"/i)?.[1] ?? ""
+    const type = (readAttr(attrs, "type") ?? "text").toLowerCase()
+    const value = readAttr(attrs, "value") ?? ""
     inputs.push({ name, type, value })
   }
   return inputs
@@ -181,7 +208,7 @@ async function freshSession(
 
 function isLoggedOutResponse(status: number, html: string): boolean {
   if (status === 301 || status === 302 || status === 303) return true
-  return html.includes("auth-form__form")
+  return findLoginForm(html) !== null
 }
 
 async function fetchPageWithCookies(url: string, cookies: string): Promise<Response> {

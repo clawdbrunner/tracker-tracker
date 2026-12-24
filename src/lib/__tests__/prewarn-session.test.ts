@@ -98,7 +98,7 @@ const PAGE_HTML = `<html><body><h1>My Torrents</h1><a href="/logout">Logout</a>
 <table><tr x-data="userHistory" data-history-id="6115"><td><a class="user-torrents__name" href="${BASE_URL}/torrents/6115">South.Park.S01.1080p &amp; Extras</a></td></tr></table>
 </body></html>`
 
-const LOGGED_OUT_HTML = `<html><body><form class="auth-form__form" method="POST" action="${BASE_URL}/login"><input type="hidden" name="_token" value="csrf_logged_out_token"></form></body></html>`
+const LOGGED_OUT_HTML = `<html><body><form class="auth-form__form" method="POST" action="${BASE_URL}/login"><input type="hidden" name="_token" value="csrf_logged_out_token"><input type="password" name="password"></form></body></html>`
 
 const PAGE_URL = `${BASE_URL}/users/${USERNAME}/torrents?prewarn=include`
 
