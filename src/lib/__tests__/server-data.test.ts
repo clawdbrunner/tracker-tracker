@@ -353,6 +353,7 @@ describe("serializeTrackerResponse excludes encryptedApiToken", () => {
       apiPath: "/api/user",
       platformType: "unit3d",
       encryptedApiToken: "SECRET_CIPHERTEXT_MUST_NOT_LEAK",
+      encryptedLoginCredentials: null,
       isActive: true,
       lastPolledAt: null,
       lastError: null,

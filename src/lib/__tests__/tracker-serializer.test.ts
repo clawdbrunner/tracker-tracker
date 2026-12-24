@@ -9,6 +9,7 @@ const mockTracker = {
   apiPath: "/api/user",
   platformType: "unit3d",
   encryptedApiToken: "should-never-appear",
+  encryptedLoginCredentials: null,
   isActive: true,
   lastPolledAt: new Date("2026-01-01"),
   lastError: null,
