@@ -1,7 +1,14 @@
 // src/lib/notifications/types.ts
 
-export const SUPPORTED_NOTIFICATION_TYPES = ["discord"] as const
-export const VALID_NOTIFICATION_TYPES = ["discord", "gotify", "telegram", "slack", "email"] as const
+export const SUPPORTED_NOTIFICATION_TYPES = ["discord", "ntfy"] as const
+export const VALID_NOTIFICATION_TYPES = [
+  "discord",
+  "ntfy",
+  "gotify",
+  "telegram",
+  "slack",
+  "email",
+] as const
 export type NotificationTargetType = (typeof VALID_NOTIFICATION_TYPES)[number]
 
 export const VALID_EVENT_TYPES = [
@@ -33,6 +40,10 @@ export interface NotificationThresholds {
 export interface DiscordConfig {
   webhookUrl: string
 }
+export interface NtfyConfig {
+  topicUrl: string
+  token?: string
+}
 export interface GotifyConfig {
   serverUrl: string
   appToken: string
@@ -55,6 +66,7 @@ export interface EmailConfig {
 
 export type NotificationConfig =
   | DiscordConfig
+  | NtfyConfig
   | GotifyConfig
   | TelegramConfig
   | SlackConfig
@@ -118,10 +130,23 @@ export function isDiscordConfig(config: NotificationConfig): config is DiscordCo
   return "webhookUrl" in config && typeof config.webhookUrl === "string"
 }
 
+export function isNtfyConfig(config: NotificationConfig): config is NtfyConfig {
+  if (!("topicUrl" in config) || typeof config.topicUrl !== "string") return false
+  if ("token" in config && config.token !== undefined && typeof config.token !== "string") {
+    return false
+  }
+  return true
+}
+
 export function isNotificationConfig(value: unknown): value is NotificationConfig {
   if (!value || typeof value !== "object") return false
   const obj = value as Record<string, unknown>
   if (typeof obj.webhookUrl === "string") return true
+  if (
+    typeof obj.topicUrl === "string" &&
+    (obj.token === undefined || typeof obj.token === "string")
+  )
+    return true
   if (typeof obj.serverUrl === "string" && typeof obj.appToken === "string") return true
   if (typeof obj.botToken === "string" && typeof obj.chatId === "string") return true
   if (

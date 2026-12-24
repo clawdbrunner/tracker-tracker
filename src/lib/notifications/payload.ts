@@ -1,13 +1,13 @@
 // src/lib/notifications/payload.ts
 //
-// Functions: buildDiscordEmbed, buildDescription
+// Functions: buildDiscordEmbed, buildNtfyMessage, buildDescription
 
 import { CHART_THEME } from "@/components/charts/lib/theme"
 import { hexToInt } from "@/lib/color-utils"
 import { formatBytesNum, formatCount, formatPercent, formatRatio } from "@/lib/formatters"
 import type { NotificationEventType } from "@/lib/notifications/types"
 
-interface EmbedInput {
+export interface EmbedInput {
   eventType: NotificationEventType
   trackerName: string
   includeTrackerName: boolean
@@ -55,6 +55,43 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   unsatisfied_limit: "Unsatisfied Limit Approaching",
   active_hnrs: "New Inactive Hit & Run",
   download_disabled: "Download Privileges Revoked",
+}
+
+export interface NtfyMessage {
+  title: string
+  body: string
+  priority: 1 | 2 | 3 | 4 | 5
+  tags: string[]
+}
+
+const NTFY_PRIORITY_HIGH: ReadonlySet<NotificationEventType> = new Set([
+  "hit_and_run",
+  "active_hnrs",
+  "download_disabled",
+])
+
+const NTFY_PRIORITY_ELEVATED: ReadonlySet<NotificationEventType> = new Set([
+  "warned",
+  "ratio_danger",
+  "tracker_down",
+])
+
+function ntfyPriority(eventType: NotificationEventType): 1 | 2 | 3 | 4 | 5 {
+  if (NTFY_PRIORITY_HIGH.has(eventType)) return 5
+  if (NTFY_PRIORITY_ELEVATED.has(eventType)) return 4
+  return 3
+}
+
+export function buildNtfyMessage(input: EmbedInput): NtfyMessage {
+  const { eventType, trackerName, includeTrackerName, storeUsernames, data } = input
+  const source = includeTrackerName ? trackerName : "A tracker"
+
+  return {
+    title: EVENT_TITLES[eventType] ?? eventType,
+    body: buildDescription(eventType, source, storeUsernames, data),
+    priority: ntfyPriority(eventType),
+    tags: ["tracker-tracker", eventType],
+  }
 }
 
 export function buildDiscordEmbed(input: EmbedInput): DiscordEmbed {

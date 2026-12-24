@@ -13,13 +13,19 @@ import {
 } from "@/lib/limits"
 import { log } from "@/lib/logger"
 import { decryptNotificationConfig } from "@/lib/notifications/decrypt"
-import { deliverDiscordWebhook } from "@/lib/notifications/deliver"
-import { buildDiscordEmbed } from "@/lib/notifications/payload"
+import {
+  type DeliveryResult,
+  deliverDiscordWebhook,
+  deliverNtfy,
+} from "@/lib/notifications/deliver"
+import { buildDiscordEmbed, buildNtfyMessage } from "@/lib/notifications/payload"
 import {
   type DiscordConfig,
   isDiscordConfig,
+  isNtfyConfig,
   type NotificationEventType,
   type NotificationThresholds,
+  type NtfyConfig,
   parseThresholds,
   type SnapshotContext,
 } from "@/lib/notifications/types"
@@ -100,27 +106,44 @@ export async function dispatchNotifications(
         : undefined
       const targetThresholds = parseThresholds(target.thresholds)
 
-      // Only Discord is currently supported. Skip unknown types
-      if (target.type !== "discord") {
-        log.warn(
-          `dispatchNotifications: skipping unsupported target type "${target.type}" for "${target.name}" (id=${target.id})`
-        )
-        continue
-      }
-
-      let config: DiscordConfig
-      try {
-        const raw = decryptNotificationConfig(target, encryptionKey)
-        if (!isDiscordConfig(raw)) {
+      // Per-type config decryption and shape check. Unknown types are skipped.
+      let discordConfig: DiscordConfig | null = null
+      let ntfyConfig: NtfyConfig | null = null
+      if (target.type === "discord") {
+        try {
+          const raw = decryptNotificationConfig(target, encryptionKey)
+          if (!isDiscordConfig(raw)) {
+            log.error(
+              `dispatchNotifications: decrypted config is not a valid DiscordConfig for "${target.name}" (id=${target.id})`
+            )
+            continue
+          }
+          discordConfig = raw
+        } catch {
           log.error(
-            `dispatchNotifications: decrypted config is not a valid DiscordConfig for "${target.name}" (id=${target.id})`
+            `dispatchNotifications: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
           )
           continue
         }
-        config = raw
-      } catch {
-        log.error(
-          `dispatchNotifications: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
+      } else if (target.type === "ntfy") {
+        try {
+          const raw = decryptNotificationConfig(target, encryptionKey)
+          if (!isNtfyConfig(raw)) {
+            log.error(
+              `dispatchNotifications: decrypted config is not a valid NtfyConfig for "${target.name}" (id=${target.id})`
+            )
+            continue
+          }
+          ntfyConfig = raw
+        } catch {
+          log.error(
+            `dispatchNotifications: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
+          )
+          continue
+        }
+      } else {
+        log.warn(
+          `dispatchNotifications: skipping unsupported target type "${target.type}" for "${target.name}" (id=${target.id})`
         )
         continue
       }
@@ -135,15 +158,30 @@ export async function dispatchNotifications(
           const snoozedUntil = cooldownMap.get(`${target.id}:${event}`)
           if (snoozedUntil && now < snoozedUntil) continue
 
-          const embed = buildDiscordEmbed({
-            eventType: event,
-            trackerName: ctx.trackerName,
-            includeTrackerName: target.includeTrackerName,
-            storeUsernames: ctx.storeUsernames,
-            data: buildEventData(event, ctx, targetThresholds, anniversaryLabel),
-          })
+          let result: DeliveryResult
+          if (discordConfig) {
+            const embed = buildDiscordEmbed({
+              eventType: event,
+              trackerName: ctx.trackerName,
+              includeTrackerName: target.includeTrackerName,
+              storeUsernames: ctx.storeUsernames,
+              data: buildEventData(event, ctx, targetThresholds, anniversaryLabel),
+            })
 
-          const result = await deliverDiscordWebhook(target.id, config.webhookUrl, [embed])
+            result = await deliverDiscordWebhook(target.id, discordConfig.webhookUrl, [embed])
+          } else if (ntfyConfig) {
+            const msg = buildNtfyMessage({
+              eventType: event,
+              trackerName: ctx.trackerName,
+              includeTrackerName: target.includeTrackerName,
+              storeUsernames: ctx.storeUsernames,
+              data: buildEventData(event, ctx, targetThresholds, anniversaryLabel),
+            })
+
+            result = await deliverNtfy(target.id, ntfyConfig, msg)
+          } else {
+            continue
+          }
 
           // Track worst-case status for this target: failed > rate_limited > delivered
           if (

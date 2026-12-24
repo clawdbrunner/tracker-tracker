@@ -213,3 +213,48 @@ describe("isNotificationConfig", () => {
     )
   })
 })
+
+// ─── [NT1-types] ntfy guard ──────────────────────────────────────────────────
+import { isNtfyConfig } from "@/lib/notifications/types"
+
+describe("[NT1-types] isNtfyConfig and isNotificationConfig for ntfy", () => {
+  it("[NT1-types] isNtfyConfig returns true for { topicUrl }", () => {
+    expect(isNtfyConfig({ topicUrl: "https://ntfy.example.com/tt-alerts" })).toBe(true)
+  })
+
+  it("[NT1-types] isNtfyConfig returns true for { topicUrl, token } when token is a string", () => {
+    expect(
+      isNtfyConfig({
+        topicUrl: "https://ntfy.example.com/tt-alerts",
+        token: "tk_FIXTURE_ntfy_0001",
+      })
+    ).toBe(true)
+  })
+
+  it("[NT1-types] isNtfyConfig returns false when token is a number", () => {
+    expect(
+      isNtfyConfig({
+        topicUrl: "https://ntfy.example.com/tt-alerts",
+        token: 5,
+      } as unknown as NotificationConfig)
+    ).toBe(false)
+  })
+
+  it("[NT1-types] isNtfyConfig returns false for { webhookUrl }", () => {
+    expect(
+      isNtfyConfig({
+        webhookUrl: "https://discord.com/api/webhooks/123/abc",
+      } as unknown as NotificationConfig)
+    ).toBe(false)
+  })
+
+  it("[NT1-types] isNotificationConfig returns true for { topicUrl }", () => {
+    expect(isNotificationConfig({ topicUrl: "https://ntfy.example.com/tt-alerts" })).toBe(true)
+  })
+
+  it("[NT1-types] isNotificationConfig returns false for { topicUrl, token: 5 }", () => {
+    expect(isNotificationConfig({ topicUrl: "https://ntfy.example.com/tt-alerts", token: 5 })).toBe(
+      false
+    )
+  })
+})

@@ -3,7 +3,8 @@
 import { sanitizeNetworkError } from "@/lib/error-utils"
 import { NOTIFICATION_COOLDOWN_MAX_MS } from "@/lib/limits"
 import { log } from "@/lib/logger"
-import type { DiscordEmbed } from "./payload"
+import type { DiscordEmbed, NtfyMessage } from "./payload"
+import type { NtfyConfig } from "./types"
 
 export interface CircuitState {
   failures: number
@@ -105,5 +106,57 @@ export async function deliverDiscordWebhook(
     log.error(`Notification delivery failed for target ${targetId}: ${raw}`)
     recordFailure(targetId)
     return { success: false, status: "failed", error: sanitizeNetworkError(raw, "Delivery failed") }
+  }
+}
+
+export async function deliverNtfy(targetId: number, config: NtfyConfig, msg: NtfyMessage): Promise<DeliveryResult> {
+  if (isCircuitOpen(targetId)) {
+    return { success: false, status: "failed", error: "Circuit breaker open — skipping delivery" }
+  }
+
+  const headers: Record<string, string> = {
+    "Content-Type": "text/plain; charset=utf-8",
+    Title: msg.title.replace(/[\r\n]/g, ""),
+    Priority: String(msg.priority),
+    Tags: msg.tags.join(",").replace(/[\r\n]/g, ""),
+  }
+  if (config.token) headers.Authorization = `Bearer ${config.token}`
+
+  try {
+    const res = await fetch(config.topicUrl, {
+      method: "POST",
+      headers,
+      body: msg.body,
+      signal: AbortSignal.timeout(5_000),
+      redirect: "error",
+    })
+
+    if (res.ok) {
+      recordSuccess(targetId)
+      return { success: true, status: "delivered" }
+    }
+
+    if (res.status === 429) {
+      const rawRetryAfter = Number(res.headers.get("Retry-After") ?? "60")
+      const retryAfter = Math.min(
+        Number.isFinite(rawRetryAfter) ? rawRetryAfter * 1000 : 60_000,
+        NOTIFICATION_COOLDOWN_MAX_MS
+      )
+      recordFailure(targetId, retryAfter)
+      log.warn(`ntfy rate limit for target ${targetId} — retry after ${retryAfter}ms`)
+      return { success: false, status: "rate_limited", error: "Rate limited by ntfy" }
+    }
+
+    log.error(`ntfy delivery failed for target ${targetId}: HTTP ${res.status}`)
+    recordFailure(targetId)
+    return {
+      success: false,
+      status: "failed",
+      error: sanitizeNetworkError(`ntfy API error: ${res.status}`, "Delivery failed"),
+    }
+  } catch (err) {
+    log.error(`ntfy delivery failed for target ${targetId}: ${err instanceof Error ? err.name : "Error"}`)
+    recordFailure(targetId)
+    return { success: false, status: "failed", error: "Delivery failed" }
   }
 }

@@ -9,8 +9,17 @@ import { db } from "@/lib/db"
 import { notificationTargets } from "@/lib/db/schema"
 import { log } from "@/lib/logger"
 import { decryptNotificationConfig } from "@/lib/notifications/decrypt"
-import { deliverDiscordWebhook } from "@/lib/notifications/deliver"
-import { type DiscordConfig, isDiscordConfig } from "@/lib/notifications/types"
+import {
+  type DeliveryResult,
+  deliverDiscordWebhook,
+  deliverNtfy,
+} from "@/lib/notifications/deliver"
+import {
+  type DiscordConfig,
+  isDiscordConfig,
+  isNtfyConfig,
+  type NtfyConfig,
+} from "@/lib/notifications/types"
 
 export async function POST(_req: Request, { params }: RouteContext) {
   const auth = await authenticate()
@@ -31,13 +40,21 @@ export async function POST(_req: Request, { params }: RouteContext) {
   const target = rows[0]
   const key = decodeKey(auth)
 
-  let config: DiscordConfig
+  let config: DiscordConfig | null = null
+  let ntfyConfig: NtfyConfig | null = null
   try {
     const raw = decryptNotificationConfig(target, key)
-    if (!isDiscordConfig(raw)) {
-      return NextResponse.json({ error: "Invalid notification config shape" }, { status: 422 })
+    if (target.type === "ntfy") {
+      if (!isNtfyConfig(raw)) {
+        return NextResponse.json({ error: "Invalid notification config shape" }, { status: 422 })
+      }
+      ntfyConfig = raw
+    } else {
+      if (!isDiscordConfig(raw)) {
+        return NextResponse.json({ error: "Invalid notification config shape" }, { status: 422 })
+      }
+      config = raw
     }
-    config = raw
   } catch {
     log.error(
       { route: "POST /api/notifications/[id]/test", targetId: id },
@@ -46,14 +63,26 @@ export async function POST(_req: Request, { params }: RouteContext) {
     return NextResponse.json({ error: "Failed to decrypt notification config" }, { status: 422 })
   }
 
-  const testEmbed = {
-    title: "Test Notification",
-    description: "This is a test from Tracker Tracker. If you see this, your webhook is working.",
-    color: 0x00d4ff,
-    timestamp: new Date().toISOString(),
-  }
+  let result: DeliveryResult
+  if (ntfyConfig) {
+    result = await deliverNtfy(target.id, ntfyConfig, {
+      title: "Test Notification",
+      body: "This is a test from Tracker Tracker. If you see this, your ntfy topic is working.",
+      priority: 3,
+      tags: ["tracker-tracker", "test"],
+    })
+  } else {
+    const testEmbed = {
+      title: "Test Notification",
+      description: "This is a test from Tracker Tracker. If you see this, your webhook is working.",
+      color: 0x00d4ff,
+      timestamp: new Date().toISOString(),
+    }
 
-  const result = await deliverDiscordWebhook(target.id, config.webhookUrl, [testEmbed])
+    result = await deliverDiscordWebhook(target.id, (config as DiscordConfig).webhookUrl, [
+      testEmbed,
+    ])
+  }
 
   if (result.success) {
     await db

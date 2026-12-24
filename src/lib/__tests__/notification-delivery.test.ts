@@ -253,3 +253,52 @@ describe("notification delivery circuit breaker", () => {
     expect(getCircuitState(2).failures).toBe(1)
   })
 })
+
+// ─── [NT1-deliver] shared breaker between ntfy and Discord ────────────────────
+
+describe("[NT1-deliver] ntfy and Discord share the per-target breaker", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it("[NT1-deliver] 3 ntfy 500s on target 42 block a following Discord delivery on 42", async () => {
+    vi.resetModules()
+    const g = globalThis as typeof globalThis & { __notificationCircuits?: unknown }
+    delete g.__notificationCircuits
+
+    const mod = await import("@/lib/notifications/deliver")
+    const topicUrl = "https://ntfy.example.com/tt-alerts"
+    const msg = {
+      title: "New Hit & Run",
+      body: "Test Tracker received a new Hit & Run",
+      priority: 5 as const,
+      tags: ["tracker-tracker", "hit_and_run"],
+    }
+
+    const fetchMock = vi.fn(async (url: unknown) => {
+      const href = String(url)
+      if (href !== topicUrl) throw new Error(`unexpected fetch ${href}`)
+      return {
+        ok: false,
+        status: 500,
+        statusText: "Internal Server Error",
+        headers: { get: () => null },
+      }
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const ntfyResult = await mod.deliverNtfy(TARGET_ID, { topicUrl }, msg)
+    expect(ntfyResult.status).toBe("failed")
+    await mod.deliverNtfy(TARGET_ID, { topicUrl }, msg)
+    await mod.deliverNtfy(TARGET_ID, { topicUrl }, msg)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+
+    const discordResult = await mod.deliverDiscordWebhook(TARGET_ID, WEBHOOK_URL, EMBEDS)
+    expect(discordResult.success).toBe(false)
+    expect(discordResult.status).toBe("failed")
+    expect(discordResult.error).toContain("Circuit breaker open")
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+})

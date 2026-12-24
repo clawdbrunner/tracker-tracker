@@ -608,3 +608,20 @@ describe("buildDescription fallback branches", () => {
     expect(embed.description).not.toContain("undefined")
   })
 })
+
+// ─── [NT1-validate] ntfy is a supported type ─────────────────────────────────
+import { SUPPORTED_NOTIFICATION_TYPES } from "@/lib/notifications/types"
+
+describe("[NT1-validate] ntfy is supported", () => {
+  it("[NT1-validate] SUPPORTED_NOTIFICATION_TYPES contains ntfy", () => {
+    expect(SUPPORTED_NOTIFICATION_TYPES as readonly string[]).toContain("ntfy")
+  })
+
+  it("[NT1-validate] validateNotificationConfig accepts an https ntfy topicUrl", async () => {
+    const { validateNotificationConfig } = await import("@/lib/notifications/validate")
+    const result = validateNotificationConfig("ntfy" as unknown as NotificationTargetType, {
+      topicUrl: "https://ntfy.example.com/tt-alerts",
+    })
+    expect(result).toBeNull()
+  })
+})

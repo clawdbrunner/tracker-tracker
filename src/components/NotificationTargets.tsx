@@ -35,6 +35,7 @@ const NOTIFICATION_TYPE_OPTIONS: {
   disabled?: boolean
 }[] = [
   { value: "discord", label: "Discord" },
+  { value: "ntfy", label: "ntfy" },
   { value: "gotify", label: "Gotify (coming soon)", disabled: true },
   { value: "telegram", label: "Telegram (coming soon)", disabled: true },
   { value: "slack", label: "Slack (coming soon)", disabled: true },
@@ -119,18 +120,29 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
   }
 
   // Webhook config change state
+  const isNtfy = draft.type === "ntfy"
   const [changingConfig, setChangingConfig] = useState(!target.hasConfig)
   const [newWebhookUrl, setNewWebhookUrl] = useState("")
+  const [newTopicUrl, setNewTopicUrl] = useState("")
+  const [newNtfyToken, setNewNtfyToken] = useState("")
   const [configError, setConfigError] = useState<string | null>(null)
 
+  const configReady = isNtfy ? newTopicUrl.trim().length > 0 : newWebhookUrl.trim().length > 0
+
   async function handleSaveConfig() {
-    if (!newWebhookUrl.trim()) return
+    if (!configReady) return
     setConfigError(null)
+    const config = isNtfy
+      ? {
+          topicUrl: newTopicUrl.trim(),
+          ...(newNtfyToken.trim() ? { token: newNtfyToken.trim() } : {}),
+        }
+      : { webhookUrl: newWebhookUrl.trim() }
     try {
       const res = await fetch(`/api/notifications/${target.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: { webhookUrl: newWebhookUrl.trim() } }),
+        body: JSON.stringify({ config }),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -140,6 +152,8 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
       onSaved(target.id, { ...target, hasConfig: true })
       setChangingConfig(false)
       setNewWebhookUrl("")
+      setNewTopicUrl("")
+      setNewNtfyToken("")
     } catch {
       setConfigError("Network error — could not save webhook URL")
     }
@@ -221,7 +235,7 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
       {/* Webhook URL */}
       <div className="flex flex-col gap-2">
         <H2 className="uppercase tracking-wider flex items-center gap-2">
-          Webhook URL
+          {isNtfy ? "Topic URL" : "Webhook URL"}
           <InfoTip
             icon="question"
             size="sm"
@@ -231,21 +245,45 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
         </H2>
         {changingConfig ? (
           <div className="flex flex-col gap-3">
-            <Input
-              label="Webhook URL"
-              value={newWebhookUrl}
-              onChange={(e) => setNewWebhookUrl(e.target.value)}
-              placeholder="https://discord.com/api/webhooks/..."
-              name="notification-webhook-url"
-              autoComplete="off"
-              data-1p-ignore
-            />
+            {isNtfy ? (
+              <>
+                <Input
+                  label="Topic URL"
+                  value={newTopicUrl}
+                  onChange={(e) => setNewTopicUrl(e.target.value)}
+                  placeholder="https://ntfy.example.com/my-topic"
+                  name="notification-topic-url"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+                <Input
+                  label="Access token (optional)"
+                  type="password"
+                  value={newNtfyToken}
+                  onChange={(e) => setNewNtfyToken(e.target.value)}
+                  placeholder="tk_..."
+                  name="notification-ntfy-token"
+                  autoComplete="off"
+                  data-1p-ignore
+                />
+              </>
+            ) : (
+              <Input
+                label="Webhook URL"
+                value={newWebhookUrl}
+                onChange={(e) => setNewWebhookUrl(e.target.value)}
+                placeholder="https://discord.com/api/webhooks/..."
+                name="notification-webhook-url"
+                autoComplete="off"
+                data-1p-ignore
+              />
+            )}
             <div className="flex items-center gap-2">
               <Button
                 size="sm"
                 variant="primary"
                 onClick={handleSaveConfig}
-                disabled={!newWebhookUrl.trim()}
+                disabled={!configReady}
                 text="Save URL"
               />
               {target.hasConfig && (
@@ -254,6 +292,8 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
                   onClick={() => {
                     setChangingConfig(false)
                     setNewWebhookUrl("")
+                    setNewTopicUrl("")
+                    setNewNtfyToken("")
                     setConfigError(null)
                   }}
                   className="ghost-link"
@@ -456,15 +496,24 @@ function AddNotificationForm({
   const [name, setName] = useState("New Target")
   const [type, setType] = useState<NotificationTargetType>("discord")
   const [webhookUrl, setWebhookUrl] = useState("")
+  const [topicUrl, setTopicUrl] = useState("")
+  const [ntfyToken, setNtfyToken] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  const canSubmit = name.trim() && webhookUrl.trim()
+  const isNtfy = type === "ntfy"
+  const canSubmit = name.trim() && (isNtfy ? topicUrl.trim() : webhookUrl.trim())
 
   async function handleSubmit() {
     if (!canSubmit) return
     setSaving(true)
     setError(null)
+    const config = isNtfy
+      ? {
+          topicUrl: topicUrl.trim(),
+          ...(ntfyToken.trim() ? { token: ntfyToken.trim() } : {}),
+        }
+      : { webhookUrl: webhookUrl.trim() }
     try {
       const res = await fetch("/api/notifications", {
         method: "POST",
@@ -472,7 +521,7 @@ function AddNotificationForm({
         body: JSON.stringify({
           name: name.trim(),
           type,
-          config: { webhookUrl: webhookUrl.trim() },
+          config,
         }),
       })
       if (!res.ok) {
@@ -511,15 +560,39 @@ function AddNotificationForm({
           />
         </div>
       </div>
-      <Input
-        label="Webhook URL"
-        value={webhookUrl}
-        onChange={(e) => setWebhookUrl(e.target.value)}
-        placeholder="https://discord.com/api/webhooks/..."
-        name="new-notification-webhook-url"
-        autoComplete="off"
-        data-1p-ignore
-      />
+      {isNtfy ? (
+        <>
+          <Input
+            label="Topic URL"
+            value={topicUrl}
+            onChange={(e) => setTopicUrl(e.target.value)}
+            placeholder="https://ntfy.example.com/my-topic"
+            name="new-notification-topic-url"
+            autoComplete="off"
+            data-1p-ignore
+          />
+          <Input
+            label="Access token (optional)"
+            type="password"
+            value={ntfyToken}
+            onChange={(e) => setNtfyToken(e.target.value)}
+            placeholder="tk_..."
+            name="new-notification-ntfy-token"
+            autoComplete="off"
+            data-1p-ignore
+          />
+        </>
+      ) : (
+        <Input
+          label="Webhook URL"
+          value={webhookUrl}
+          onChange={(e) => setWebhookUrl(e.target.value)}
+          placeholder="https://discord.com/api/webhooks/..."
+          name="new-notification-webhook-url"
+          autoComplete="off"
+          data-1p-ignore
+        />
+      )}
       <Notice message={error} />
       <div className="flex items-center gap-3">
         <Button

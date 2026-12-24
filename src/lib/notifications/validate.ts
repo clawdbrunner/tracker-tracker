@@ -9,6 +9,8 @@ import {
   SUPPORTED_NOTIFICATION_TYPES,
 } from "@/lib/notifications/types"
 
+const NTFY_TOPIC_RE = /^[A-Za-z0-9_-]{1,64}$/
+
 /**
  * Validates a notification config object for a given type.
  * Returns null if valid, or an error message string if invalid.
@@ -37,6 +39,42 @@ export function validateNotificationConfig(
         }
       } catch {
         return "Invalid webhook URL format"
+      }
+      return null
+    }
+    case "ntfy": {
+      const topicUrl = config.topicUrl
+      if (typeof topicUrl !== "string" || !topicUrl.trim()) {
+        return "ntfy config requires a topicUrl string"
+      }
+      let parsed: URL
+      try {
+        parsed = new URL(topicUrl.trim())
+      } catch {
+        return "Invalid ntfy topicUrl format"
+      }
+      if (parsed.protocol !== "https:") return "ntfy topicUrl must use https"
+      if (parsed.username || parsed.password) {
+        return "ntfy topicUrl must not include userinfo"
+      }
+      if (parsed.search) return "ntfy topicUrl must not include a query string"
+      if (parsed.hash) return "ntfy topicUrl must not include a fragment"
+      if (isUnsafeNetworkHost(parsed.hostname))
+        return "ntfy topicUrl points to a private or reserved network address"
+      const segments = parsed.pathname.split("/").filter((seg) => seg.length > 0)
+      if (segments.length !== 1 || !NTFY_TOPIC_RE.test(segments[0])) {
+        return "ntfy topicUrl must contain exactly one topic segment"
+      }
+      if ("token" in config && config.token !== undefined) {
+        const token = config.token
+        if (
+          typeof token !== "string" ||
+          token.length < 1 ||
+          token.length > 200 ||
+          /\s/.test(token)
+        ) {
+          return "ntfy token must be 1-200 characters with no whitespace"
+        }
       }
       return null
     }
