@@ -11,18 +11,22 @@ import {
 import {
   assertLoginHeaders,
   buildLoginRequest,
+  getFlareSolverrUrl,
   isCloudflareChallenge,
   isLoggedOutPage,
+  mergeCookies,
   parseXbtitCredentials,
   parseXbtitPage,
   parseXbtitSize,
   resetXbtitCookieCache,
   sendLogin,
   XBTIT_CF_ERROR,
+  XBTIT_LOGIN_LIMIT_ERROR,
   XbtitAdapter,
 } from "./xbtit"
 
 beforeEach(() => {
+  delete process.env.FLARESOLVERR_URL
   vi.spyOn(global, "fetch").mockImplementation(() => Promise.reject(new Error("unstubbed fetch")))
 })
 afterEach(() => {
@@ -436,5 +440,235 @@ describe("xbtit helper functions", () => {
 
   it("parseXbtitPage throws on a Cloudflare challenge body", () => {
     expect(() => parseXbtitPage(CF_HTML, "tester", "1001")).toThrow("cloudflare challenge")
+  })
+})
+
+describe("xbtit FlareSolverr mode", () => {
+  const adapter = new XbtitAdapter()
+
+  function solverResponse(clearance = "cf1", ua = "Mozilla/5.0 TestUA"): Response {
+    return {
+      ok: true,
+      status: 200,
+      statusText: "OK",
+      headers: makeHeaders(),
+      json: async () => ({
+        status: "ok",
+        solution: {
+          cookies: [
+            { name: "cf_clearance", value: clearance },
+            { name: "PHPSESSID", value: "sess1" },
+          ],
+          userAgent: ua,
+        },
+      }),
+      text: async () => "",
+    } as unknown as Response
+  }
+
+  const isSolver = (c: unknown[]) => String(c[0]).startsWith("http://solver.test:8191")
+  const isPost = (c: unknown[]) => (c[1] as RequestInit | undefined)?.method === "POST"
+
+  beforeEach(() => {
+    resetXbtitCookieCache()
+    process.env.FLARESOLVERR_URL = "http://solver.test:8191"
+  })
+
+  afterEach(() => {
+    delete process.env.FLARESOLVERR_URL
+    resetXbtitCookieCache()
+    vi.useRealTimers()
+  })
+
+  it("[HS4-flow] no cache: 1 solver GET without creds, 1 login POST with solver UA + cf_clearance + Referer/Origin, 1 usercp GET", async () => {
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+
+    const [solverUrl, solverInit] = fetchSpy.mock.calls[0] as [string, RequestInit]
+    expect(solverUrl).toBe("http://solver.test:8191/v1")
+    expect(solverInit.method).toBe("POST")
+    const solverBody = String(solverInit.body)
+    const parsedSolver = JSON.parse(solverBody) as Record<string, unknown>
+    expect(parsedSolver.cmd).toBe("request.get")
+    expect(parsedSolver.url).toBe("https://hd-space.org/index.php?page=login")
+    expect(solverBody).not.toContain("s3cret")
+    expect(solverBody).not.toContain("tester")
+
+    const [loginUrl, loginInit] = fetchSpy.mock.calls[1] as [string, RequestInit]
+    expect(loginUrl).toBe("https://hd-space.org/index.php?page=login")
+    expect(loginInit.method).toBe("POST")
+    const loginHeaders = loginInit.headers as Record<string, string>
+    expect(loginHeaders["User-Agent"]).toBe("Mozilla/5.0 TestUA")
+    expect(loginHeaders.Cookie).toContain("cf_clearance=cf1")
+    expect(loginHeaders.Origin).toBe("https://hd-space.org")
+    expect(loginHeaders.Referer.startsWith("https://hd-space.org/")).toBe(true)
+    expect(String(loginInit.body)).not.toContain("\n")
+
+    const [pageUrl, pageInit] = fetchSpy.mock.calls[2] as [string, RequestInit]
+    expect(pageUrl).toContain("page=usercp")
+    expect(pageUrl).toContain("uid=1001")
+    const pageHeaders = pageInit.headers as Record<string, string>
+    expect(pageHeaders["User-Agent"]).toBe("Mozilla/5.0 TestUA")
+    expect(pageHeaders.Cookie).toContain("cf_clearance=cf1")
+    expect(pageHeaders.Cookie).toContain("uid=1001")
+    expect(pageHeaders.Cookie).toContain("pass=abc123hash")
+  })
+
+  it("[HS4-cached] valid cached session: next poll is 1 GET, 0 logins, 0 solver calls", async () => {
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    fetchSpy.mockClear()
+    fetchSpy.mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const call = fetchSpy.mock.calls[0]
+    expect(isSolver(call)).toBe(false)
+    expect(isPost(call)).toBe(false)
+    const headers = (call[1] as RequestInit).headers as Record<string, string>
+    expect(headers["User-Agent"]).toBe("Mozilla/5.0 TestUA")
+    expect(headers.Cookie).toContain("cf_clearance=cf1")
+  })
+
+  it("[HS4-resolve] rejected cached clearance: 1 re-solve, 0 logins, GET retried once", async () => {
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    fetchSpy.mockClear()
+    fetchSpy
+      .mockResolvedValueOnce(headerResponse(403, { "cf-mitigated": "challenge" }, CF_HTML))
+      .mockResolvedValueOnce(solverResponse("cf2"))
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(false)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[2])).toBe(false)
+    const trackerPosts = fetchSpy.mock.calls.filter((c) => !isSolver(c) && isPost(c))
+    expect(trackerPosts).toHaveLength(0)
+    expect(fetchSpy.mock.calls.filter(isPost)).toHaveLength(1)
+    const lastHeaders = (fetchSpy.mock.calls[2][1] as RequestInit).headers as Record<string, string>
+    expect(lastHeaders.Cookie).toContain("cf_clearance=cf2")
+    expect(lastHeaders.Cookie).toContain("uid=1001")
+    expect(lastHeaders.Cookie).not.toContain("cf_clearance=cf1")
+  })
+
+  it("[HS4-resolve] still challenged after the re-solve: cloudflare challenge, no login", async () => {
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    fetchSpy.mockClear()
+    fetchSpy
+      .mockResolvedValueOnce(headerResponse(403, { "cf-mitigated": "challenge" }, CF_HTML))
+      .mockResolvedValueOnce(solverResponse("cf2"))
+      .mockResolvedValueOnce(headerResponse(403, { "cf-mitigated": "challenge" }, CF_HTML))
+
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
+      new Error("cloudflare challenge")
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+    const trackerPosts = fetchSpy.mock.calls.filter((c) => !isSolver(c) && isPost(c))
+    expect(trackerPosts).toHaveLength(0)
+  })
+
+  it("[HS4-cap] session expired inside 24 h: login refused with 0 requests after the GET", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"))
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-01T01:00:00Z"))
+    fetchSpy.mockResolvedValueOnce(pageResponse(LOGIN_FORM_HTML))
+
+    await expect(adapter.fetchStats(BASE_URL, VALID_TOKEN, "")).rejects.toThrow(
+      XBTIT_LOGIN_LIMIT_ERROR
+    )
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(fetchSpy.mock.calls.filter(isPost)).toHaveLength(0)
+    expect(fetchSpy.mock.calls.filter(isSolver)).toHaveLength(0)
+  })
+
+  it("[HS4-cap] after 24 h a new login is allowed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2026-12-01T00:00:00Z"))
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    fetchSpy.mockClear()
+    vi.setSystemTime(new Date("2026-12-02T00:01:00Z"))
+    fetchSpy
+      .mockResolvedValueOnce(pageResponse(LOGIN_FORM_HTML))
+      .mockResolvedValueOnce(solverResponse())
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
+    expect(isSolver(fetchSpy.mock.calls[0])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[0])).toBe(false)
+    expect(isSolver(fetchSpy.mock.calls[1])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[2])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[2])).toBe(true)
+    expect(isSolver(fetchSpy.mock.calls[3])).toBe(false)
+    expect(isPost(fetchSpy.mock.calls[3])).toBe(false)
+  })
+
+  it("[HS4-nosolver] FLARESOLVERR_URL unset: 0 solver calls, direct login", async () => {
+    delete process.env.FLARESOLVERR_URL
+    expect(getFlareSolverrUrl()).toBeUndefined()
+    const fetchSpy = vi
+      .spyOn(global, "fetch")
+      .mockResolvedValueOnce(loginResponse())
+      .mockResolvedValueOnce(pageResponse(USERCP_HTML))
+
+    const stats = await adapter.fetchStats(BASE_URL, VALID_TOKEN, "")
+    expect(stats.uploadedBytes).toBe(13421772800n)
+    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(fetchSpy.mock.calls.filter(isSolver)).toHaveLength(0)
+    const loginHeaders = (fetchSpy.mock.calls[0][1] as RequestInit).headers as Record<string, string>
+    expect(loginHeaders["User-Agent"]).toBeUndefined()
+    expect(loginHeaders.Referer.startsWith("https://hd-space.org/")).toBe(true)
+
+    process.env.FLARESOLVERR_URL = "  "
+    expect(getFlareSolverrUrl()).toBeUndefined()
+  })
+
+  it("[HS4-flow] mergeCookies replaces by name and keeps order", () => {
+    expect(mergeCookies("cf_clearance=a; PHPSESSID=s; uid=1", "cf_clearance=b; pass=p")).toBe(
+      "cf_clearance=b; PHPSESSID=s; uid=1; pass=p"
+    )
   })
 })

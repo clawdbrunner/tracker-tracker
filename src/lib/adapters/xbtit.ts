@@ -2,7 +2,8 @@
 //
 // Functions: parseXbtitCredentials, parseXbtitSize, isCloudflareChallenge, buildLoginRequest,
 //            assertLoginHeaders, sendLogin, resetXbtitCookieCache, isLoggedOutPage,
-//            parseXbtitPage, fetchPage, login, XbtitAdapter
+//            parseXbtitPage, fetchPage, login, getFlareSolverrUrl, mergeCookies, isCfError,
+//            solveClearance, XbtitAdapter
 
 import { parse as parseHtml } from "node-html-parser"
 import { computeBufferBytes } from "@/lib/data-transforms"
@@ -161,10 +162,83 @@ export async function sendLogin(baseUrl: string, req: LoginRequest): Promise<Res
   }
 }
 
-const cookieCache = new Map<string, string>()
+export function getFlareSolverrUrl(): string | undefined {
+  return process.env.FLARESOLVERR_URL?.trim() || undefined
+}
+
+const XBTIT_LOGIN_INTERVAL_MS = 24 * 60 * 60 * 1000
+
+export const XBTIT_LOGIN_LIMIT_ERROR = "HD-Space login limit reached (1 per 24 h)"
+
+interface XbtitSession {
+  cookies: string
+  userAgent?: string
+}
+
+const sessionCache = new Map<string, XbtitSession>()
+const lastLoginAt = new Map<string, number>()
 
 export function resetXbtitCookieCache(): void {
-  cookieCache.clear()
+  sessionCache.clear()
+  lastLoginAt.clear()
+}
+
+function isCfError(err: unknown): boolean {
+  return err instanceof Error && err.message === XBTIT_CF_ERROR
+}
+
+export function mergeCookies(base: string, extra: string): string {
+  const pairs: Array<[string, string]> = []
+  const index = new Map<string, number>()
+  for (const part of `${base}; ${extra}`.split(";")) {
+    const pair = part.trim()
+    if (!pair) continue
+    const eq = pair.indexOf("=")
+    if (eq <= 0) continue
+    const name = pair.slice(0, eq).trim()
+    const existing = index.get(name)
+    if (existing !== undefined) {
+      pairs[existing] = [name, pair]
+    } else {
+      index.set(name, pairs.length)
+      pairs.push([name, pair])
+    }
+  }
+  return pairs.map(([, pair]) => pair).join("; ")
+}
+
+async function solveClearance(solverUrl: string, origin: string): Promise<XbtitSession> {
+  let response: Response
+  try {
+    response = await fetch(`${solverUrl.replace(/\/+$/, "")}/v1`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cmd: "request.get",
+        url: `${origin}/index.php?page=login`,
+        maxTimeout: 60000,
+      }),
+      signal: AbortSignal.timeout(70000),
+    })
+  } catch (err) {
+    throw classifyFetchError(err, new URL(solverUrl).hostname)
+  }
+  const data = (await response.json()) as {
+    status?: unknown
+    solution?: { cookies?: Array<{ name?: unknown; value?: unknown }>; userAgent?: unknown }
+  }
+  const userAgent = data?.solution?.userAgent
+  if (!response.ok || data?.status !== "ok" || typeof userAgent !== "string" || !userAgent) {
+    throw new Error("FlareSolverr did not return a clearance")
+  }
+  const cookies = (data.solution?.cookies ?? [])
+    .filter(
+      (c): c is { name: string; value: string } =>
+        typeof c?.name === "string" && typeof c?.value === "string"
+    )
+    .map((c) => `${c.name}=${c.value}`)
+    .join("; ")
+  return { cookies, userAgent }
 }
 
 /**
@@ -172,8 +246,15 @@ export function resetXbtitCookieCache(): void {
  * tunnel.ts's proxyFetch is GET-only with no body support, so login always goes
  * through a direct fetch — only the subsequent page fetch honors proxyAgent.
  */
-async function login(baseUrl: string, username: string, password: string): Promise<string> {
+async function login(
+  baseUrl: string,
+  username: string,
+  password: string,
+  clearance?: XbtitSession
+): Promise<string> {
   const req = buildLoginRequest(baseUrl, username, password)
+  if (clearance?.userAgent) req.headers["User-Agent"] = clearance.userAgent
+  if (clearance?.cookies) req.headers.Cookie = clearance.cookies
   const response = await sendLogin(baseUrl, req)
 
   let body = ""
@@ -220,7 +301,8 @@ export function isLoggedOutPage(html: string): boolean {
 async function fetchPage(
   url: string,
   cookies: string,
-  proxyAgent?: FetchOptions["proxyAgent"]
+  proxyAgent?: FetchOptions["proxyAgent"],
+  userAgent?: string
 ): Promise<PageResult> {
   const origin = new URL(url).origin
   const headers: Record<string, string> = {
@@ -229,6 +311,7 @@ async function fetchPage(
     "Accept-Language": "en-US,en;q=0.9",
     Referer: `${origin}/index.php`,
   }
+  if (userAgent) headers["User-Agent"] = userAgent
 
   if (proxyAgent) {
     const { proxyFetch } = await import("@/lib/tunnel")
@@ -380,28 +463,74 @@ export class XbtitAdapter implements TrackerAdapter {
     const key = `${origin}|${creds.username}`
     const usercpUrl = `${origin}/index.php?page=usercp&uid=${encodeURIComponent(creds.uid)}`
 
-    let cookies = cookieCache.get(key)
-    const fromCache = cookies !== undefined
-    if (cookies === undefined) {
-      cookies = await login(baseUrl, creds.username, creds.password)
-      cookieCache.set(key, cookies)
-    }
+    const solverUrl = getFlareSolverrUrl()
+    if (!solverUrl) {
+      let session = sessionCache.get(key)
+      const fromCache = session !== undefined
+      if (!session) {
+        session = { cookies: await login(baseUrl, creds.username, creds.password) }
+        sessionCache.set(key, session)
+      }
 
-    let result = await fetchPage(usercpUrl, cookies, options?.proxyAgent)
-    if (result.kind === "expired") {
-      cookieCache.delete(key)
-      if (fromCache) {
-        const freshCookies = await login(baseUrl, creds.username, creds.password)
-        cookieCache.set(key, freshCookies)
-        result = await fetchPage(usercpUrl, freshCookies, options?.proxyAgent)
-        if (result.kind === "expired") {
+      let result = await fetchPage(usercpUrl, session.cookies, options?.proxyAgent)
+      if (result.kind === "expired") {
+        sessionCache.delete(key)
+        if (fromCache) {
+          const freshCookies = await login(baseUrl, creds.username, creds.password)
+          sessionCache.set(key, { cookies: freshCookies })
+          result = await fetchPage(usercpUrl, freshCookies, options?.proxyAgent)
+          if (result.kind === "expired") {
+            throw new Error("Session expired — HD-Space login did not stick")
+          }
+        } else {
           throw new Error("Session expired — HD-Space login did not stick")
         }
-      } else {
-        throw new Error("Session expired — HD-Space login did not stick")
       }
+
+      return parseXbtitPage(result.html, creds.username, creds.uid)
     }
 
+    const freshSession = async (): Promise<XbtitSession> => {
+      const last = lastLoginAt.get(key)
+      if (last !== undefined && Date.now() - last < XBTIT_LOGIN_INTERVAL_MS) {
+        throw new Error(XBTIT_LOGIN_LIMIT_ERROR)
+      }
+      const clearance = await solveClearance(solverUrl, origin)
+      const loginCookies = await login(baseUrl, creds.username, creds.password, clearance)
+      lastLoginAt.set(key, Date.now())
+      const fresh: XbtitSession = {
+        cookies: mergeCookies(clearance.cookies, loginCookies),
+        userAgent: clearance.userAgent,
+      }
+      sessionCache.set(key, fresh)
+      return fresh
+    }
+
+    let session = sessionCache.get(key)
+    const fromCache = session !== undefined
+    if (!session) session = await freshSession()
+    let result: PageResult
+    try {
+      result = await fetchPage(usercpUrl, session.cookies, options?.proxyAgent, session.userAgent)
+    } catch (err) {
+      if (fromCache && isCfError(err)) {
+        // cached cf_clearance rejected: re-solve clearance (no creds), retry this GET once
+        const clearance = await solveClearance(solverUrl, origin)
+        session = {
+          cookies: mergeCookies(session.cookies, clearance.cookies),
+          userAgent: clearance.userAgent,
+        }
+        sessionCache.set(key, session)
+        result = await fetchPage(usercpUrl, session.cookies, options?.proxyAgent, session.userAgent)
+      } else throw err
+    }
+    if (result.kind === "expired") {
+      sessionCache.delete(key)
+      if (!fromCache) throw new Error("Session expired — HD-Space login did not stick")
+      session = await freshSession()
+      result = await fetchPage(usercpUrl, session.cookies, options?.proxyAgent, session.userAgent)
+      if (result.kind === "expired") throw new Error("Session expired — HD-Space login did not stick")
+    }
     return parseXbtitPage(result.html, creds.username, creds.uid)
   }
 
