@@ -221,4 +221,5 @@ export const EVENT_SNOOZE_MS: Record<NotificationEventType, number> = {
   active_hnrs: 6 * 60 * 60 * 1000, // 6 hours
   download_disabled: 6 * 60 * 60 * 1000, // 6 hours
   prewarn_new: 6 * 60 * 60 * 1000, // 6 hours
+  seed_rule_violation: 6 * 60 * 60 * 1000, // 6 hours
 }

@@ -41,6 +41,7 @@ const base: TrackerSummary = {
   platformMeta: null,
   createdAt: new Date().toISOString(),
   latestStats: null,
+  seedRule: null,
 }
 
 function t(overrides: Partial<TrackerSummary>): TrackerSummary {

@@ -39,6 +39,7 @@ const EVENT_COLORS: Record<NotificationEventType, number> = {
   active_hnrs: hexToInt(CHART_THEME.danger),
   download_disabled: hexToInt(CHART_THEME.danger),
   prewarn_new: hexToInt(CHART_THEME.danger),
+  seed_rule_violation: hexToInt(CHART_THEME.danger),
 }
 
 const EVENT_TITLES: Record<NotificationEventType, string> = {
@@ -57,6 +58,7 @@ const EVENT_TITLES: Record<NotificationEventType, string> = {
   active_hnrs: "New Inactive Hit & Run",
   download_disabled: "Download Privileges Revoked",
   prewarn_new: "Torrent Prewarned",
+  seed_rule_violation: "Seed Rule Violation",
 }
 
 export interface NtfyMessage {
@@ -89,10 +91,15 @@ export function buildNtfyMessage(input: EmbedInput): NtfyMessage {
   const { eventType, trackerName, includeTrackerName, storeUsernames, data } = input
   const source = includeTrackerName ? trackerName : "A tracker"
 
+  let priority = ntfyPriority(eventType)
+  if (eventType === "seed_rule_violation") {
+    priority = data.reason === "untagged" ? 3 : 5
+  }
+
   return {
     title: EVENT_TITLES[eventType] ?? eventType,
     body: buildDescription(eventType, source, storeUsernames, data),
-    priority: ntfyPriority(eventType),
+    priority,
     tags: ["tracker-tracker", eventType],
   }
 }
@@ -177,6 +184,20 @@ function buildDescription(
       return `${source} has lost download privileges — ratio may have dropped or account was restricted`
     case "prewarn_new":
       return `${source} prewarned a torrent you are seeding: **${data.name ?? "unknown"}**. Keep seeding to avoid a hit and run.`
+    case "seed_rule_violation": {
+      const reasonText =
+        data.reason === "removed"
+          ? "removed from the client"
+          : data.reason === "stopped"
+            ? "stopped or errored"
+            : "untagged"
+      const rule = (data.rule ?? {}) as { minSeedHours?: number; minRatio?: number; satisfiedBy?: string }
+      const parts: string[] = []
+      if (typeof rule.minSeedHours === "number") parts.push(`${rule.minSeedHours} h`)
+      if (typeof rule.minRatio === "number") parts.push(`ratio ${rule.minRatio}`)
+      const ruleText = parts.join(rule.satisfiedBy === "both" ? " and " : " or ")
+      return `${source}: **${data.name}** was ${reasonText} before its seed rule was met (seeded ${data.seededHours} h, ratio ${data.ratio}; rule ${ruleText})`
+    }
     default:
       return `${source} triggered a notification`
   }

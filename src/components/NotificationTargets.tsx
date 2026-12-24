@@ -72,6 +72,7 @@ const DRAFT_KEYS: (keyof NotificationTarget)[] = [
   "notifyActiveHnrs",
   "notifyDownloadDisabled",
   "notifyPrewarn",
+  "notifySeedRule",
   "thresholds",
   "includeTrackerName",
   "scope",
@@ -433,6 +434,13 @@ function NotificationCard({ target, onSaved, onRemove }: NotificationCardProps) 
           checked={draft.notifyPrewarn}
           onChange={(v) => updateDraft({ notifyPrewarn: v })}
           description="Alert when a tracker prewarns a torrent you are seeding"
+        />
+
+        <Toggle
+          label="Seed rule violation"
+          checked={draft.notifySeedRule}
+          onChange={(v) => updateDraft({ notifySeedRule: v })}
+          description="Alert when a torrent is removed, stopped, or untagged before its tracker's seed rule is met"
         />
       </div>
 

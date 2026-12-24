@@ -16,6 +16,7 @@ import type { PlatformMeta } from "@/lib/adapters/types"
 import type { DownloadClientRow, NotificationTargetRow } from "@/lib/db/schema"
 import type { SystemEvent } from "@/lib/events"
 import type { NotificationThresholds } from "@/lib/notifications/types"
+import type { SeedRule } from "@/lib/seed-guard"
 
 /** Fields shared between TrackerLatestStats and Snapshot */
 interface TrackerStatFields {
@@ -52,6 +53,7 @@ export interface TrackerSummary {
   userPausedAt: string | null
   color: string
   qbtTag: string | null
+  seedRule: SeedRule | null
   mouseholeUrl: string | null
   useProxy: boolean
   countCrossSeedUnsatisfied: boolean

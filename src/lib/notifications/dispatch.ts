@@ -4,7 +4,7 @@ import { eq } from "drizzle-orm"
 import { MAM_BONUS_CAP } from "@/lib/adapters/constants"
 import { db } from "@/lib/db"
 import type { NotificationTargetRow } from "@/lib/db/schema"
-import { notificationDeliveryState, notificationTargets } from "@/lib/db/schema"
+import { notificationDeliveryState, notificationTargets, torrentGuardAlerts } from "@/lib/db/schema"
 import {
   BUFFER_MILESTONE_DEFAULT_BYTES,
   RATIO_DROP_DELTA_DEFAULT,
@@ -29,6 +29,7 @@ import {
   parseThresholds,
   type SnapshotContext,
 } from "@/lib/notifications/types"
+import type { GuardReason, SeedRule } from "@/lib/seed-guard"
 import {
   checkActiveHnrs,
   checkAnniversaryMilestone,
@@ -508,6 +509,134 @@ export async function dispatchPrewarnAlert(
     } catch (err) {
       log.error(
         `dispatchPrewarnAlert: failed processing target "${target.name}" (id=${target.id}): ${err instanceof Error ? err.message : "Unknown"}`
+      )
+    }
+  }
+}
+
+export interface TorrentAlertData {
+  clientId: number
+  hash: string
+  name: string
+  reason: GuardReason
+  trackerName: string
+  seededHours: number
+  ratio: number
+  rule: SeedRule
+}
+
+export async function dispatchTorrentAlert(
+  trackerId: number,
+  event: "seed_rule_violation",
+  data: TorrentAlertData,
+  encryptionKey: Buffer
+): Promise<void> {
+  const now = new Date()
+
+  let targets: NotificationTargetRow[]
+  try {
+    targets = await db.select().from(notificationTargets).where(eq(notificationTargets.enabled, true))
+  } catch (err) {
+    log.error(
+      `dispatchTorrentAlert: failed to query targets: ${err instanceof Error ? err.message : "Unknown"}`
+    )
+    return
+  }
+
+  const eligible = targets.filter(
+    (t) => t.notifySeedRule && (t.scope === null || t.scope.includes(trackerId))
+  )
+  if (eligible.length === 0) return
+
+  try {
+    const inserted = await db.insert(torrentGuardAlerts).values({ clientId: data.clientId, hash: data.hash, reason: data.reason, trackerId }).onConflictDoNothing({ target: [torrentGuardAlerts.clientId, torrentGuardAlerts.hash, torrentGuardAlerts.reason] }).returning({ id: torrentGuardAlerts.id })
+    if (inserted.length === 0) return
+  } catch (err) {
+    log.error(
+      `dispatchTorrentAlert: failed to record dedupe row: ${err instanceof Error ? err.message : "Unknown"}`
+    )
+    return
+  }
+
+  for (const target of eligible) {
+    try {
+      let discordConfig: DiscordConfig | null = null
+      let ntfyConfig: NtfyConfig | null = null
+      if (target.type === "discord") {
+        try {
+          const raw = decryptNotificationConfig(target, encryptionKey)
+          if (!isDiscordConfig(raw)) {
+            log.error(
+              `dispatchTorrentAlert: decrypted config is not a valid DiscordConfig for "${target.name}" (id=${target.id})`
+            )
+            continue
+          }
+          discordConfig = raw
+        } catch {
+          log.error(
+            `dispatchTorrentAlert: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
+          )
+          continue
+        }
+      } else if (target.type === "ntfy") {
+        try {
+          const raw = decryptNotificationConfig(target, encryptionKey)
+          if (!isNtfyConfig(raw)) {
+            log.error(
+              `dispatchTorrentAlert: decrypted config is not a valid NtfyConfig for "${target.name}" (id=${target.id})`
+            )
+            continue
+          }
+          ntfyConfig = raw
+        } catch {
+          log.error(
+            `dispatchTorrentAlert: cannot decrypt config for notification target "${target.name}" (id=${target.id})`
+          )
+          continue
+        }
+      } else {
+        log.warn(
+          `dispatchTorrentAlert: skipping unsupported target type "${target.type}" for "${target.name}" (id=${target.id})`
+        )
+        continue
+      }
+
+      const input = {
+        eventType: event,
+        trackerName: data.trackerName,
+        includeTrackerName: target.includeTrackerName,
+        storeUsernames: true,
+        data: data as unknown as Record<string, unknown>,
+      }
+
+      let result: DeliveryResult
+      if (discordConfig) {
+        const embed = buildDiscordEmbed(input)
+        result = await deliverDiscordWebhook(target.id, discordConfig.webhookUrl, [embed])
+      } else if (ntfyConfig) {
+        const msg = buildNtfyMessage(input)
+        result = await deliverNtfy(target.id, ntfyConfig, msg)
+      } else {
+        continue
+      }
+
+      try {
+        await db
+          .update(notificationTargets)
+          .set({
+            lastDeliveryStatus: result.status,
+            lastDeliveryAt: now,
+            lastDeliveryError: result.error ?? null,
+          })
+          .where(eq(notificationTargets.id, target.id))
+      } catch (statusErr) {
+        log.error(
+          `dispatchTorrentAlert: delivered to "${target.name}" but failed to write delivery status: ${statusErr instanceof Error ? statusErr.message : "Unknown"}`
+        )
+      }
+    } catch (err) {
+      log.error(
+        `dispatchTorrentAlert: failed processing target "${target.name}" (id=${target.id}): ${err instanceof Error ? err.message : "Unknown"}`
       )
     }
   }

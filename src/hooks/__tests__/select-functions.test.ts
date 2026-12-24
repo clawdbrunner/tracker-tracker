@@ -68,6 +68,7 @@ function makeTracker(overrides: Partial<TrackerSummary> = {}): TrackerSummary {
     platformMeta: null,
     createdAt: new Date().toISOString(),
     latestStats: null,
+    seedRule: null,
     ...overrides,
   }
 }

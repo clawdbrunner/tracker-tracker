@@ -30,6 +30,7 @@ function makeTracker(overrides: Partial<TrackerSummary> = {}): TrackerSummary {
     userPausedAt: null,
     color: "#00d4ff",
     qbtTag: null,
+    seedRule: null,
     mouseholeUrl: null,
     hideUnreadBadges: false,
     useProxy: false,

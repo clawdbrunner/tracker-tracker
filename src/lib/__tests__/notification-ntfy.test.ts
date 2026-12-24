@@ -388,6 +388,7 @@ describe("[NT1-dispatch] dispatchNotifications with an ntfy target", () => {
       notifyActiveHnrs: true,
       notifyDownloadDisabled: false,
       notifyPrewarn: false,
+      notifySeedRule: false,
       thresholds: null,
       includeTrackerName: true,
       scope: null,

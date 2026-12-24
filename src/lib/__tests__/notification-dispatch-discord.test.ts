@@ -48,6 +48,7 @@ function makeTarget(overrides: Partial<NotificationTargetRow> = {}): Notificatio
     notifyActiveHnrs: false,
     notifyDownloadDisabled: false,
     notifyPrewarn: false,
+    notifySeedRule: false,
     thresholds: null,
     includeTrackerName: true,
     scope: null,

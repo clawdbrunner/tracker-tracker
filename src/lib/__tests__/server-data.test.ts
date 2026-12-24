@@ -364,6 +364,7 @@ describe("serializeTrackerResponse excludes encryptedApiToken", () => {
       autoPauseAlertedAt: null,
       color: "#00d4ff",
       qbtTag: null,
+      seedRule: null,
       mouseholeUrl: null,
       hideUnreadBadges: false,
       remoteUserId: null,

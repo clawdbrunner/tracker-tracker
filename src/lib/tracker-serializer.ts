@@ -40,6 +40,7 @@ export function serializeTrackerResponse(
     userPausedAt: tracker.userPausedAt?.toISOString() ?? null,
     color: tracker.color ?? DEFAULT_TRACKER_COLOR,
     qbtTag: tracker.qbtTag,
+    seedRule: tracker.seedRule ?? null,
     mouseholeUrl: tracker.mouseholeUrl ?? null,
     useProxy: tracker.useProxy,
     countCrossSeedUnsatisfied: tracker.countCrossSeedUnsatisfied,

@@ -95,6 +95,7 @@ export async function PATCH(req: Request, { params }: RouteContext) {
     "notifyUnsatisfiedLimit",
     "notifyActiveHnrs",
     "notifyPrewarn",
+    "notifySeedRule",
     "includeTrackerName",
   ] as const) {
     if (key in fields) {

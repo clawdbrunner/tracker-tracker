@@ -28,6 +28,7 @@ import {
   TRACKER_URL_MAX,
 } from "@/lib/limits"
 import { log } from "@/lib/logger"
+import { validateSeedRule } from "@/lib/seed-guard"
 import { getTrackerForClient } from "@/lib/server-data"
 
 export async function GET(_request: Request, props: RouteContext) {
@@ -85,6 +86,12 @@ export async function PATCH(request: Request, props: RouteContext) {
     const qbtTagErr = validateMaxLength(body.qbtTag, TRACKER_TAG_MAX, "qBittorrent tag")
     if (qbtTagErr) return qbtTagErr
     updates.qbtTag = body.qbtTag.trim() || null
+  }
+
+  if ("seedRule" in body) {
+    const seedRuleErr = validateSeedRule(body.seedRule)
+    if (seedRuleErr) return NextResponse.json({ error: seedRuleErr }, { status: 400 })
+    updates.seedRule = body.seedRule
   }
 
   if (typeof body.mouseholeUrl === "string") {

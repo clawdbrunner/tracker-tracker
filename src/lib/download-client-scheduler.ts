@@ -43,6 +43,7 @@ import { parseTorrentTags } from "@/lib/fleet"
 import { localDateStr } from "@/lib/formatters"
 import { SNAPSHOT_RETENTION_DEFAULT } from "@/lib/limits"
 import { log } from "@/lib/logger"
+import { readCachedTorrents, runSeedGuard } from "@/lib/seed-guard"
 import { clearUptimeAccumulator, flushCompletedBuckets, recordHeartbeat } from "@/lib/uptime"
 
 /** Needed by heartbeatClient. Excludes large blobs like cachedTorrents */
@@ -188,6 +189,7 @@ export async function deepPollClient(
     let hasChanges = false
     let syncSummary = ""
     let isFullSync = false
+    let removedHashes: string[] = []
 
     if (adapter.getDeltaSync) {
       // Delta sync path (qBittorrent). First call (rid=0) returns everything;
@@ -197,7 +199,8 @@ export async function deepPollClient(
       applyMaindataUpdate(adapter.baseUrl, data)
 
       const changedCount = Object.keys(data.torrents ?? {}).length
-      const removedCount = data.torrentsRemoved?.length ?? 0
+      removedHashes = data.torrentsRemoved ?? []
+      const removedCount = removedHashes.length
       if (data.fullUpdate) {
         isFullSync = true
         syncSummary = `rid 0→${data.rid} (full sync, ${changedCount} torrents)`
@@ -264,6 +267,7 @@ export async function deepPollClient(
     const tagStatsResult = aggregateByTag(torrents, trackerTags, crossSeedTags)
 
     // Cache the filtered torrent list for fallback when client is offline.
+    const previousTorrents = await readCachedTorrents(clientId)
     const sanitizedTorrents = torrents.map(slimTorrentForCache)
     const now = new Date()
 
@@ -299,6 +303,10 @@ export async function deepPollClient(
         tagStats: JSON.stringify(tagStatsResult.tagStats),
       }),
     ])
+    const storeMap = new Map(
+      getFilteredTorrents(adapter.baseUrl, () => true).map((t) => [t.hash, { state: t.state, tags: t.tags ?? "" }])
+    )
+    await runSeedGuard({ clientId, previous: previousTorrents, current: storeMap, removedHashes, isFullSync, encryptionKey })
     if (!hasChanges) {
       log.debug(`[deep-poll] client=${clientId} → no torrent changes, JSONB write skipped`)
     }

@@ -60,6 +60,7 @@ const mockTracker: TrackerSummary = {
   platformMeta: null,
   createdAt: new Date().toISOString(),
   latestStats: null,
+  seedRule: null,
 }
 
 const mockSnapshot: Snapshot = {

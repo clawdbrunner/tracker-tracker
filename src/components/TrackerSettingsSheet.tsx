@@ -13,6 +13,7 @@ import {
   MaskedSecret,
   Notice,
   QbtTagWarning,
+  Select,
   Sheet,
   Toggle,
 } from "@/components/ui"
@@ -40,6 +41,9 @@ interface FormState {
   countCrossSeedUnsatisfied: boolean
   hideUnreadBadges: boolean
   mouseholeUrl: string
+  minSeedHours: string
+  minRatio: string
+  satisfiedBy: "either" | "both"
 }
 
 function formStateFromTracker(t: TrackerSummary): FormState {
@@ -53,6 +57,9 @@ function formStateFromTracker(t: TrackerSummary): FormState {
     countCrossSeedUnsatisfied: t.countCrossSeedUnsatisfied ?? false,
     hideUnreadBadges: t.hideUnreadBadges ?? false,
     mouseholeUrl: t.mouseholeUrl ?? "",
+    minSeedHours: t.seedRule?.minSeedHours !== undefined ? String(t.seedRule.minSeedHours) : "",
+    minRatio: t.seedRule?.minRatio !== undefined ? String(t.seedRule.minRatio) : "",
+    satisfiedBy: t.seedRule?.satisfiedBy ?? "either",
   }
 }
 
@@ -137,6 +144,17 @@ function TrackerSettingsSheet({ open, tracker, onClose, onUpdated }: TrackerSett
       validationErrors.apiToken = "API token cannot be empty"
     }
 
+    const minSeedHours = form.minSeedHours.trim() === "" ? undefined : Number(form.minSeedHours)
+    const minRatio = form.minRatio.trim() === "" ? undefined : Number(form.minRatio)
+    if (minSeedHours === undefined && minRatio === undefined) {
+      // no seed rule — null clears the guard
+    } else if (
+      (minSeedHours !== undefined && (!Number.isFinite(minSeedHours) || minSeedHours <= 0 || minSeedHours > 8760)) ||
+      (minRatio !== undefined && (!Number.isFinite(minRatio) || minRatio <= 0 || minRatio > 100))
+    ) {
+      validationErrors.seedRule = "Enter a positive min seed hours (<= 8760) or min ratio (<= 100)"
+    }
+
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors)
       return
@@ -218,6 +236,14 @@ function TrackerSettingsSheet({ open, tracker, onClose, onUpdated }: TrackerSett
       countCrossSeedUnsatisfied: form.countCrossSeedUnsatisfied,
       hideUnreadBadges: form.hideUnreadBadges,
       mouseholeUrl: form.mouseholeUrl.trim() || null,
+      seedRule:
+        minSeedHours === undefined && minRatio === undefined
+          ? null
+          : {
+              ...(minSeedHours !== undefined ? { minSeedHours } : {}),
+              ...(minRatio !== undefined ? { minRatio } : {}),
+              satisfiedBy: form.satisfiedBy,
+            },
     }
 
     if (changingKey && trimmedToken) {
@@ -449,6 +475,43 @@ function TrackerSettingsSheet({ open, tracker, onClose, onUpdated }: TrackerSett
               />
             </div>
           )}
+
+          <div className="flex flex-col gap-2">
+            <H2 className="uppercase tracking-wider">Seed rule (H&R guard)</H2>
+            <div className="flex gap-3">
+              <Input
+                label="Min seed hours"
+                type="number"
+                min={0}
+                max={8760}
+                step="any"
+                value={form.minSeedHours}
+                onChange={(e) => updateField("minSeedHours", e.target.value)}
+                placeholder="72"
+                error={errors.seedRule}
+              />
+              <Input
+                label="Min ratio"
+                type="number"
+                min={0}
+                max={100}
+                step="any"
+                value={form.minRatio}
+                onChange={(e) => updateField("minRatio", e.target.value)}
+                placeholder="1.0"
+              />
+            </div>
+            <Select
+              label="Satisfied by"
+              ariaLabel="Seed rule satisfied by"
+              value={form.satisfiedBy}
+              options={[
+                { value: "either", label: "Either" },
+                { value: "both", label: "Both" },
+              ]}
+              onChange={(v) => updateField("satisfiedBy", v as "either" | "both")}
+            />
+          </div>
 
           <ColorPicker label="Color" value={form.color} onChange={(v) => updateField("color", v)} />
 

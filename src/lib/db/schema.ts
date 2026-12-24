@@ -21,6 +21,7 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core"
+import type { SeedRule } from "@/lib/seed-guard"
 
 export const appSettings = pgTable("app_settings", {
   id: serial("id").primaryKey(),
@@ -82,6 +83,7 @@ export const trackers = pgTable("trackers", {
   autoPauseAlertedAt: timestamp("auto_pause_alerted_at"),
   color: varchar("color", { length: 20 }).default("#00d4ff"),
   qbtTag: varchar("qbt_tag", { length: 100 }),
+  seedRule: jsonb("seed_rule").$type<SeedRule>(),
   remoteUserId: integer("remote_user_id"),
   platformMeta: text("platform_meta"),
   mouseholeUrl: text("mousehole_url"),
@@ -299,6 +301,7 @@ export const notificationTargets = pgTable("notification_targets", {
   notifyActiveHnrs: boolean("notify_active_hnrs").default(false).notNull(),
   notifyDownloadDisabled: boolean("notify_download_disabled").default(false).notNull(),
   notifyPrewarn: boolean("notify_prewarn").default(false).notNull(),
+  notifySeedRule: boolean("notify_seed_rule").default(false).notNull(),
 
   // Event thresholds — nullable JSONB; null means use application defaults.
   // Shape: { ratioDropDelta?: number, bufferMilestoneBytes?: number }
@@ -461,6 +464,19 @@ export const trackerPrewarns = pgTable("tracker_prewarns", {
   name: text("name").notNull(),
   firstSeenAt: timestamp("first_seen_at").defaultNow().notNull(),
 }, (table) => [uniqueIndex("uq_tracker_prewarns_tracker_torrent").on(table.trackerId, table.torrentId)])
+
+export const torrentGuardAlerts = pgTable(
+  "torrent_guard_alerts",
+  {
+    id: serial("id").primaryKey(),
+    clientId: integer("client_id").notNull().references(() => downloadClients.id, { onDelete: "cascade" }),
+    hash: varchar("hash", { length: 64 }).notNull(),
+    reason: varchar("reason", { length: 20 }).notNull(),
+    trackerId: integer("tracker_id").references(() => trackers.id, { onDelete: "set null" }),
+    alertedAt: timestamp("alerted_at").defaultNow().notNull(),
+  },
+  (table) => [uniqueIndex("uq_torrent_guard_alert").on(table.clientId, table.hash, table.reason)]
+)
 
 // ── Named type exports ──────────────────────────────────────────────
 export type AppSettingsRow = typeof appSettings.$inferSelect
